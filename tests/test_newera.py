@@ -14,7 +14,7 @@ import pytest
 from speclib import Spectrum, SpectralGrid, BinnedSpectralGrid, utils
 
 
-REDUCED = ("newera_gaia", "newera_jwst", "newera_lowres")
+REDUCED = ("newera-gaia", "newera-jwst", "newera-lowres")
 
 
 @pytest.fixture(params=REDUCED)
@@ -127,6 +127,22 @@ def test_reduced_exact_and_rounded_lookup_unchanged(
     assert extractions[0] in members
 
 
+@pytest.mark.parametrize("selector", REDUCED)
+def test_download_reuses_historical_archive(tmp_path, monkeypatch, selector):
+    old = selector.replace("-", "_")
+    directory = tmp_path / old
+    directory.mkdir()
+    (directory / utils.NEWERA_TARBALLS[selector]).touch()
+
+    def unexpected_download(**kwargs):
+        pytest.fail("The archive is already cached")
+
+    monkeypatch.setattr(utils.pooch, "retrieve", unexpected_download)
+    assert utils.download_newera_grid(selector, library_root=tmp_path) == directory
+    with pytest.warns(DeprecationWarning, match=f"'{old}'.*'{selector}'"):
+        assert utils.download_newera_grid(old, library_root=tmp_path) == directory
+
+
 def test_reduced_nearest_lookup_unchanged(reduced_cube):
     selector, _, _, _ = reduced_cube
     spectrum = Spectrum.from_grid(
@@ -164,10 +180,10 @@ def test_reduced_sparse_cell_fails_before_spectrum_loading(
 def test_reduced_native_points_observe_same_size_replacement(reduced_headers):
     required = {(3300, 5.0), (3300, 4.5)}
     points = utils._find_newera_reduced_native_points(
-        0.0, 0.0, "newera_jwst", required
+        0.0, 0.0, "newera-jwst", required
     )
     assert points == {(3300, 5.0)}
-    path = utils._newera_reduced_path(0.0, 0.0, "newera_jwst")
+    path = utils._newera_reduced_path(0.0, 0.0, "newera-jwst")
     before = path.stat()
     replacement = path.with_suffix(".replacement")
     replacement.write_text(path.read_text().replace("3300 5.0 1 0", "3300 4.5 1 0"))
@@ -176,10 +192,10 @@ def test_reduced_native_points_observe_same_size_replacement(reduced_headers):
     assert path.stat().st_size == before.st_size
     assert path.stat().st_mtime_ns == before.st_mtime_ns
     updated = utils._find_newera_reduced_native_points(
-        0.0, 0.0, "newera_jwst", required
+        0.0, 0.0, "newera-jwst", required
     )
     assert updated == {(3300, 4.5)}
-    spectrum = Spectrum.from_grid(3300, 4.5, 0.0, model_grid="newera_jwst")
+    spectrum = Spectrum.from_grid(3300, 4.5, 0.0, model_grid="newera-jwst")
     np.testing.assert_allclose(
         spectrum.flux.to_value(u.W / (u.m**2 * u.nm)), [3300, 3305, 3310]
     )
@@ -239,7 +255,7 @@ def test_reduced_failed_metadata_io_warns(monkeypatch):
     monkeypatch.setattr(utils, "_find_newera_reduced_native_points", unreadable)
     with pytest.warns(UserWarning, match="Alpha-enhanced models.*not yet supported"):
         with pytest.raises(PermissionError, match="Native plane is unreadable"):
-            Spectrum.from_grid(3500, 4.0, 0.0, alpha=0.2, model_grid="newera_jwst")
+            Spectrum.from_grid(3500, 4.0, 0.0, alpha=0.2, model_grid="newera-jwst")
 
 
 class _CountingTextFile:
@@ -329,10 +345,10 @@ def test_reduced_invalid_coordinates_fail_before_io(monkeypatch, coordinate, val
     coordinates = {"teff": 3500, "logg": 4.0, "metallicity": 0.0, "alpha": 0.0}
     coordinates[coordinate] = value
     with pytest.raises(ValueError, match="coordinates must be finite"):
-        Spectrum.from_grid(**coordinates, model_grid="newera_jwst")
+        Spectrum.from_grid(**coordinates, model_grid="newera-jwst")
 
 
-@pytest.mark.parametrize("selector", ("newera", *REDUCED))
+@pytest.mark.parametrize("selector", ("newera-hsr", *REDUCED))
 def test_regular_backbone(selector):
     teffs = utils.GRID_POINTS[selector]["grid_teffs"]
     np.testing.assert_array_equal(teffs[teffs <= 7000], list(range(2300, 7001, 100)))
@@ -349,9 +365,9 @@ def test_release_mapping_and_override(monkeypatch):
     assert utils.get_newera_record_id() == "18108"
     assert utils.NEWERA_INDEX_FILENAME == "list_of_available_NewEraV3_models.txt"
     assert utils.NEWERA_TARBALLS == {
-        "newera_gaia": "PHOENIX-NewEraV3-GAIA-DR4_v3.4-SPECTRA.tar.gz",
-        "newera_jwst": "PHOENIX-NewEraV3-JWST-SPECTRA.tar.gz",
-        "newera_lowres": "PHOENIX-NewEraV3-LowRes-SPECTRA.tar.gz",
+        "newera-gaia": "PHOENIX-NewEraV3-GAIA-DR4_v3.4-SPECTRA.tar.gz",
+        "newera-jwst": "PHOENIX-NewEraV3-JWST-SPECTRA.tar.gz",
+        "newera-lowres": "PHOENIX-NewEraV3-LowRes-SPECTRA.tar.gz",
     }
     for filename in utils.NEWERA_TARBALLS.values():
         assert utils._get_newera_file_url(filename) == (
@@ -459,7 +475,7 @@ def reduced_headers(monkeypatch, tmp_path):
     monkeypatch.setattr(utils, "get_library_root", lambda: tmp_path)
     # Two distinct native gravities at 3350 K; sparse regular grid at 3300 K.
     for selector in REDUCED:
-        directory = tmp_path / selector
+        directory = tmp_path / selector.replace("-", "_")
         directory.mkdir()
         filename = utils.NEWERA_TARBALLS[selector].removesuffix(".tar.gz") + ".Z-0.0.txt"
         text = ""
@@ -490,7 +506,7 @@ def test_hsr_exact_vega_and_specials(hsr_inventory):
         with h5py.File(cache / models["entries"][key], "w") as handle:
             handle["PHOENIX_SPECTRUM/wl"] = [9800, 9900, 10000]
             handle["PHOENIX_SPECTRUM/flux"] = np.log10([1, 2, 3])
-        spectrum = Spectrum.from_grid(*key[:3], model_grid="newera", interpolate=False)
+        spectrum = Spectrum.from_grid(*key[:3], model_grid="newera-hsr", interpolate=False)
         assert spectrum.flux.shape == (3,)
         assert key[0] not in spectrum.grid_teffs
 
@@ -507,7 +523,7 @@ def test_binned_regular_grid_skips_missing_newera_tuples(reduced_headers):
     grid = BinnedSpectralGrid(
         (3300, 3400), (4.5, 5.0), (0.0, 0.0),
         center=np.array([990]) * u.nm, width=np.array([30]) * u.nm,
-        model_grid="newera_gaia",
+        model_grid="newera-gaia",
     )
     np.testing.assert_array_equal(grid.teffs, [3300, 3400])
     assert 3350 not in grid.fluxes

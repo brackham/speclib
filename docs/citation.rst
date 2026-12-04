@@ -20,9 +20,9 @@ Model library citations
 
 Also cite the data product underlying your result:
 
-* PHOENIX-ACES-AGSS-COND-2011: `Husser et al. (2013)
+* PHOENIX-ACES-AGSS-COND-2011 (``phoenix-aces``): `Husser et al. (2013)
   <https://doi.org/10.1051/0004-6361/201219058>`_.
-* SPHINX I V4: `Zenodo data record 11392341
+* SPHINX I V4 (``sphinx-i``): `Zenodo data record 11392341
   <https://doi.org/10.5281/zenodo.11392341>`_ and `Iyer et al. (2023)
   <https://doi.org/10.3847/1538-4357/acabc2>`_, as requested by the data
   record.
@@ -37,7 +37,7 @@ Also cite the data product underlying your result:
 * Kostogryz et al. specific intensities: `Kostogryz et al. (2026)
   <https://arxiv.org/abs/2606.21912>`_ and the `Kostogryz Edmond V1.0 release
   <https://doi.org/10.17617/3.FBTIYY>`_.
-* PHOENIX/1D NewEra: `Hauschildt et al. (2025)
+* PHOENIX/1D NewEra V3 (HSR, Gaia, JWST, and LowRes): `Hauschildt et al. (2025)
   <https://doi.org/10.1051/0004-6361/202554171>`_ and `FDR release 3.5
   <https://doi.org/10.25592/uhhfdm.18108>`_ of the V3 spectral products.
   When using supplemental HSR models, also cite the

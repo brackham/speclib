@@ -18,12 +18,12 @@ UNSET = _Unspecified()
 LEGACY_METALLICITY_SELECTORS = {"drift-phoenix", "nextgen-solar"}
 
 METALLICITY_TYPES = {
-    "phoenix": "feh",
-    "newera": "mh",
-    "newera_gaia": "mh",
-    "newera_jwst": "mh",
-    "newera_lowres": "mh",
-    "sphinx": "mh",
+    "phoenix-aces": "feh",
+    "newera-hsr": "mh",
+    "newera-gaia": "mh",
+    "newera-jwst": "mh",
+    "newera-lowres": "mh",
+    "sphinx-i": "mh",
     "mps-atlas": "mh",
     "mps-atlas-set1": "mh",
     "mps-atlas-set2": "mh",

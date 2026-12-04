@@ -16,7 +16,7 @@ FLUX_UNIT = u.erg / u.s / u.cm**2 / u.AA
 
 def make_grid(spectrum):
     grid = SpectralGrid.__new__(SpectralGrid)
-    grid.model_grid = 'phoenix'
+    grid.model_grid = 'phoenix-aces'
     grid.wavelength = spectrum.wavelength.copy()
     grid.unit = spectrum.flux.unit
     grid.points = np.array([[3000., 4., 0.], [3100., 4., 0.]])

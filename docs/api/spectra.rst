@@ -1,6 +1,9 @@
 Spectrum and binned spectra
 ===========================
 
+See :doc:`../user_guide/model_libraries` for grid selectors, native metallicity
+coordinates, and source-library metadata.
+
 .. currentmodule:: speclib
 
 Spectrum

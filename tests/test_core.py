@@ -165,12 +165,12 @@ def test_from_grid_returns_speclib_spectrum(monkeypatch, resample):
         teff=4700,
         logg=4.6,
         metallicity=0.0,
-        model_grid="newera_jwst",
+        model_grid="newera-jwst",
         wavelength=new_wave,
     )
 
     assert type(spec) is Spectrum
-    assert spec.model_grid == "newera_jwst"
+    assert spec.model_grid == "newera-jwst"
     assert spec.flux.unit == FLUX_UNIT
     expected_wave = new_wave if resample else wave * u.nm
     np.testing.assert_allclose(

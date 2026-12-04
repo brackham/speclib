@@ -64,9 +64,9 @@ NEWERA_ADDITIONAL_CATALOG_FILENAME = "newera_additional_17936.json"
 
 NEWERA_INDEX_FILENAME = "list_of_available_NewEraV3_models.txt"
 NEWERA_TARBALLS: dict[str, str] = {
-    "newera_gaia": "PHOENIX-NewEraV3-GAIA-DR4_v3.4-SPECTRA.tar.gz",
-    "newera_jwst": "PHOENIX-NewEraV3-JWST-SPECTRA.tar.gz",
-    "newera_lowres": "PHOENIX-NewEraV3-LowRes-SPECTRA.tar.gz",
+    "newera-gaia": "PHOENIX-NewEraV3-GAIA-DR4_v3.4-SPECTRA.tar.gz",
+    "newera-jwst": "PHOENIX-NewEraV3-JWST-SPECTRA.tar.gz",
+    "newera-lowres": "PHOENIX-NewEraV3-LowRes-SPECTRA.tar.gz",
 }
 
 SPHINX_RECORD_ID = "11392341"
@@ -595,7 +595,7 @@ def download_newera_file(
     if alpha_scale is UNSET:
         raise TypeError("Missing required argument: alpha_scale")
     metallicity = resolve_metallicity(
-        metallicity, "newera", mh=mh, storage_aliases={"zscale": zscale}
+        metallicity, "newera-hsr", mh=mh, storage_aliases={"zscale": zscale}
     )
     if cache_dir is None:
         cache_dir = get_library_root() / "newera"
@@ -2044,7 +2044,7 @@ def load_sphinx_spectrum(
     Supply one coordinate form and an explicit ``co_ratio``.
     """
 
-    metallicity = resolve_metallicity(metallicity, "sphinx", mh=mh)
+    metallicity = resolve_metallicity(metallicity, "sphinx-i", mh=mh)
     if co_ratio is None:
         raise ValueError("co_ratio must be specified for SPHINX")
 
@@ -2074,7 +2074,7 @@ def download_newera_grid(
     Parameters
     ----------
     grid_name : str
-        One of "newera_gaia", "newera_lowres", or "newera_jwst".
+        One of "newera-gaia", "newera-lowres", or "newera-jwst".
     extract : bool or {"missing", "all"}, optional
         Controls extraction behavior. ``False`` (default) keeps the tarball cached
         without unpacking. ``True`` or ``"missing"`` extracts only missing ``.txt``
@@ -2096,6 +2096,7 @@ def download_newera_grid(
     NewEra **V3** spectra in **FDR release 3.5** (record 18108), suitable for
     most applications (e.g., forward modeling, calibration).
     """
+    grid_name = _normalize_model_grid(grid_name)
     if grid_name not in NEWERA_TARBALLS:
         raise ValueError(
             f"Unknown grid_name '{grid_name}'. Must be one of {list(NEWERA_TARBALLS.keys())}"
@@ -2118,8 +2119,7 @@ def download_newera_grid(
     else:
         library_root = Path(library_root)
 
-    # Cache location: ~/.speclib/libraries/{grid_name}/  (or custom path)
-    cache_dir = library_root / grid_name
+    cache_dir = _newera_reduced_cache_dir(library_root, grid_name)
     cache_dir.mkdir(parents=True, exist_ok=True)
     record_id = get_newera_record_id()
 
@@ -2280,7 +2280,7 @@ def download_phoenix_grid(overwrite=False):
     )
 
     # Define the parameter space
-    param_combos = list(itertools.product(*GRID_POINTS["phoenix"].values()))
+    param_combos = list(itertools.product(*GRID_POINTS["phoenix-aces"].values()))
 
     # Iterate through the parameter space
     for combo in param_combos:
@@ -2358,7 +2358,7 @@ def download_newera_hsr_subset(
     import warnings
 
     metallicity_range = resolve_metallicity(
-        metallicity_range, "newera", mh=mh_range,
+        metallicity_range, "newera-hsr", mh=mh_range,
         default=None, parameter="metallicity_range",
     )
 
@@ -2539,12 +2539,17 @@ def _warn_newera_reduced_alpha(alpha, grid_name):
         )
 
 
+def _newera_reduced_cache_dir(library_root, grid_name):
+    """Keep the original underscore-separated directories for reduced products."""
+    return library_root / grid_name.replace("-", "_")
+
+
 def _newera_reduced_path(metallicity, alpha, grid_name, library_root=None):
     """Resolve one reduced native plane using the existing storage labels."""
     if grid_name not in NEWERA_TARBALLS:
         raise ValueError(f"Invalid grid_name '{grid_name}'")
     library_root = get_library_root() if library_root is None else Path(library_root)
-    grid_dir = library_root / grid_name
+    grid_dir = _newera_reduced_cache_dir(library_root, grid_name)
     prefix = NEWERA_TARBALLS[grid_name].removesuffix(".tar.gz")
     metallicity = _newera_reduced_metallicity(metallicity)
     z_str = "Z-0.0" if metallicity == 0.0 else f"Z{metallicity:+.1f}"
@@ -2591,7 +2596,7 @@ def _find_newera_reduced_native_points(
 
 
 def load_newera_wavelength_array(
-    teff, logg, metallicity=UNSET, alpha=0.0, grid_name="newera_jwst",
+    teff, logg, metallicity=UNSET, alpha=0.0, grid_name="newera-jwst",
     library_root=None, *, mh=UNSET, z=UNSET
 ):
     """
@@ -2613,7 +2618,7 @@ def load_newera_wavelength_array(
     alpha : float, optional
         Alpha enhancement (e.g., 0.2).
     grid_name : str, optional
-        One of "newera_gaia", "newera_jwst", or "newera_lowres".
+        One of "newera-gaia", "newera-jwst", or "newera-lowres".
     library_root : str or Path, optional
         Path to the base `.speclib/libraries/` directory.
         Defaults to ~/.speclib/libraries/.
@@ -2631,6 +2636,7 @@ def load_newera_wavelength_array(
     ValueError
         If a valid header is not found.
     """
+    grid_name = _normalize_model_grid(grid_name)
     metallicity = resolve_metallicity(
         metallicity, grid_name, mh=mh, storage_aliases={"z": z}
     )
@@ -2672,7 +2678,7 @@ def load_newera_wavelength_array(
 
 
 def load_newera_flux_array(
-    teff, logg, metallicity=UNSET, alpha=0.0, grid_name="newera_jwst",
+    teff, logg, metallicity=UNSET, alpha=0.0, grid_name="newera-jwst",
     library_root=None, *, mh=UNSET, z=UNSET
 ):
     """
@@ -2694,7 +2700,7 @@ def load_newera_flux_array(
     alpha : float, optional
         Alpha enhancement (e.g., 0.2).
     grid_name : str, optional
-        One of "newera_gaia", "newera_jwst", or "newera_lowres".
+        One of "newera-gaia", "newera-jwst", or "newera-lowres".
     library_root : str or Path, optional
         Path to the base `.speclib/libraries/` directory.
         Defaults to ~/.speclib/libraries/.
@@ -2712,6 +2718,7 @@ def load_newera_flux_array(
     ValueError
         If no matching model is found in the file.
     """
+    grid_name = _normalize_model_grid(grid_name)
     metallicity = resolve_metallicity(
         metallicity, grid_name, mh=mh, storage_aliases={"z": z}
     )
@@ -2821,14 +2828,46 @@ VALID_MODELS = [
     "mps-atlas",
     "mps-atlas-set1",
     "mps-atlas-set2",
-    "newera",
-    "newera_gaia",
-    "newera_jwst",
-    "newera_lowres",
+    "newera-hsr",
+    "newera-gaia",
+    "newera-jwst",
+    "newera-lowres",
     "nextgen-solar",
-    "phoenix",
-    "sphinx",
+    "phoenix-aces",
+    "sphinx-i",
 ]
+
+_DEPRECATED_MODEL_GRIDS = {
+    "phoenix": "phoenix-aces",
+    "sphinx": "sphinx-i",
+    "newera": "newera-hsr",
+    "newera_gaia": "newera-gaia",
+    "newera_jwst": "newera-jwst",
+    "newera_lowres": "newera-lowres",
+}
+
+
+def _normalize_model_grid(value, *, validate=False):
+    """Resolve input aliases before dispatch, preserving custom SED labels."""
+    selector = value.lower() if isinstance(value, str) else value
+    if selector in _DEPRECATED_MODEL_GRIDS:
+        replacement = _DEPRECATED_MODEL_GRIDS[selector]
+        warnings.warn(
+            f"Model-grid selector '{value}' is deprecated. Use '{replacement}'.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+        return replacement
+    if selector in MPS_ATLAS_SELECTORS:
+        return canonical_mps_atlas_selector(selector)
+    if selector in VALID_MODELS:
+        return selector
+    if validate:
+        raise NotImplementedError(
+            f'"{value}" model grid not found. Currently supported models are: {VALID_MODELS}'
+        )
+    return value
+
 
 # Shared regular interpolation backbone; native availability is product-specific.
 newera_grid = {
@@ -2860,10 +2899,10 @@ GRID_POINTS = {
     "mps-atlas": mps_atlas_grid,
     "mps-atlas-set1": mps_atlas_grid,
     "mps-atlas-set2": mps_atlas_grid,
-    "newera": newera_grid,
-    "newera_gaia": newera_grid,
-    "newera_jwst": newera_grid,
-    "newera_lowres": newera_grid,
+    "newera-hsr": newera_grid,
+    "newera-gaia": newera_grid,
+    "newera-jwst": newera_grid,
+    "newera-lowres": newera_grid,
     "nextgen-solar": {
         # Grid of effective temperatures
         "grid_teffs": np.append(
@@ -2874,7 +2913,7 @@ GRID_POINTS = {
         # Grid of metallicities
         "grid_metallicities": np.array([0.0]),
     },
-    "phoenix": {
+    "phoenix-aces": {
         # Grid of effective temperatures
         "grid_teffs": np.append(
             np.arange(2300, 7100, 100), np.arange(7200, 12200, 200)
@@ -2884,7 +2923,7 @@ GRID_POINTS = {
         # Grid of metallicities
         "grid_metallicities": np.array([-4.0, -3.0, -2.0, -1.5, -1.0, -0.5, -0.0, +0.5, +1.0]),
     },
-    "sphinx": {
+    "sphinx-i": {
         # Distinct values found in SPHINX I V4 filenames. The exact available
         # combinations are indexed from extracted files at runtime.
         "grid_teffs": np.arange(2000.0, 4100.0, 100),

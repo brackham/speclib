@@ -87,7 +87,7 @@ def _make_grid():
     grid = SpectralGrid.__new__(SpectralGrid)
     first = _synthetic_spectrum(scale=1.0)
     second = _synthetic_spectrum(scale=1.5)
-    grid.model_grid = "phoenix"
+    grid.model_grid = "phoenix-aces"
     grid.wavelength = first.wavelength.copy()
     grid.unit = FLUX_UNIT
     grid.points = np.array([[3000.0, 4.0, 0.0], [3100.0, 4.0, 0.0]])
@@ -751,7 +751,7 @@ def test_spectral_grid_variable_resolving_power_matches_spectrum_method():
 def synthetic_grid_loader(monkeypatch):
     monkeypatch.setitem(
         utils.GRID_POINTS,
-        "phoenix",
+        "phoenix-aces",
         {
             "grid_teffs": np.array([3000.0, 3100.0]),
             "grid_loggs": np.array([4.0]),
@@ -770,7 +770,7 @@ def _construct_synthetic_grid(**kwargs):
         teff_bds=(3000.0, 3100.0),
         logg_bds=(4.0, 4.0),
         metallicity_bds=(0.0, 0.0),
-        model_grid="phoenix",
+        model_grid="phoenix-aces",
         **kwargs,
     )
 

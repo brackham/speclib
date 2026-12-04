@@ -11,7 +11,7 @@ Load a parameter range once for repeated interpolation:
        teff_bds=(3000, 3200),
        logg_bds=(4.0, 5.0),
        metallicity_bds=(-0.5, 0.5),
-       model_grid="sphinx",
+       model_grid="sphinx-i",
        co_ratio=0.5,
    )
    spectrum = grid.get_spectrum(3100, 4.5, metallicity=0.0)

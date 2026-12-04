@@ -17,9 +17,17 @@ from test_newera import hsr_inventory, reduced_headers
 from test_sphinx import _write_spectrum
 
 
+# These input spellings also name the pre-existing cache directories.
+OLD_SELECTORS = {
+    "phoenix-aces": "phoenix",
+    "newera-hsr": "newera",
+    "newera-gaia": "newera_gaia",
+    "newera-jwst": "newera_jwst",
+    "newera-lowres": "newera_lowres",
+    "sphinx-i": "sphinx",
+}
 SELECTORS = (
-    "phoenix", "newera", "newera_gaia", "newera_jwst", "newera_lowres",
-    "sphinx", "mps-atlas", "mps-atlas-set1", "mps-atlas-set2",
+    *OLD_SELECTORS, "mps-atlas", "mps-atlas-set1", "mps-atlas-set2",
 )
 
 
@@ -49,21 +57,21 @@ def native_library(request, monkeypatch, tmp_path):
         teffs, loggs, metallicities = (3500., 3600.), (3., 3.5), (0., 0.1)
     else:
         teffs, loggs = (3500., 3600.), (4., 4.5)
-        directory = tmp_path / selector
+        directory = tmp_path / OLD_SELECTORS[selector]
         directory.mkdir()
         entries = {}
         for ti, teff in enumerate(teffs):
             for gi, logg in enumerate(loggs):
                 for mi, metallicity in enumerate(metallicities):
                     scale = 1 + ti + 2 * gi + 4 * mi
-                    if selector == "phoenix":
+                    if selector == "phoenix-aces":
                         metal_label = -0.0 if metallicity == 0 else metallicity
                         name = (
                             f"lte{teff:05.0f}-{logg:.2f}{metal_label:+.1f}."
                             "PHOENIX-ACES-AGSS-COND-2011-HiRes.fits"
                         )
                         fits.writeto(directory / name, scale * np.array([1., 2., 3.]))
-                    elif selector == "newera":
+                    elif selector == "newera-hsr":
                         name = f"model_{ti}_{gi}_{mi}.h5"
                         entries[(teff, logg, metallicity, 0.)] = name
                         with h5py.File(directory / name, "w") as handle:
@@ -71,7 +79,7 @@ def native_library(request, monkeypatch, tmp_path):
                             handle["PHOENIX_SPECTRUM/flux"] = np.log10(
                                 scale * np.array([1., 2., 3.])
                             )
-                    elif selector.startswith("newera_"):
+                    elif selector.startswith("newera-"):
                         prefix = utils.NEWERA_TARBALLS[selector].removesuffix(".tar.gz")
                         label = "Z-0.0" if metallicity == 0 else f"Z{metallicity:+.1f}"
                         with (directory / f"{prefix}.{label}.txt").open("a") as file:
@@ -81,22 +89,52 @@ def native_library(request, monkeypatch, tmp_path):
                             )
                     else:
                         _write_spectrum(directory, teff, logg, metallicity, 0.5, scale)
-        if selector == "phoenix":
+        if selector == "phoenix-aces":
             fits.writeto(
                 directory / "WAVE_PHOENIX-ACES-AGSS-COND-2011.fits",
                 np.array([9800., 9900., 10000.]),
             )
-        elif selector == "newera":
+        elif selector == "newera-hsr":
             monkeypatch.setattr(utils, "load_newera_model_list", lambda **kw: {"entries": entries})
-        elif selector == "sphinx":
+        elif selector == "sphinx-i":
             kwargs["co_ratio"] = 0.5
             monkeypatch.setattr(utils, "_SPHINX_INDEX_CACHE", {})
     return selector, kwargs, teffs, loggs, metallicities
 
 
+@pytest.mark.parametrize("native_library", OLD_SELECTORS, indirect=True)
+def test_selector_alias_reuses_cached_spectrum(native_library, monkeypatch):
+    selector, kwargs, teffs, loggs, metallicities = native_library
+    old = OLD_SELECTORS[selector]
+
+    def unexpected_download(*args, **kwargs):
+        pytest.fail("Both selectors must reuse the existing cache")
+
+    monkeypatch.setattr(utils, "download_file", unexpected_download)
+    monkeypatch.setattr(utils.pooch, "retrieve", unexpected_download)
+    point = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
+    canonical = Spectrum.from_grid(*point, **kwargs)
+    with pytest.warns(DeprecationWarning, match=f"'{old}'.*'{selector}'") as caught:
+        legacy = Spectrum.from_grid(*point, **dict(kwargs, model_grid=old))
+    assert len(caught) == 1
+    assert legacy.model_grid == canonical.model_grid == selector
+    assert legacy.meta == canonical.meta
+    assert legacy.meta["source_library"] == selector
+    np.testing.assert_array_equal(legacy.wavelength, canonical.wavelength)
+    np.testing.assert_array_equal(legacy.flux, canonical.flux)
+    if selector.startswith("newera-"):
+        assert legacy.meta["alpha"] == 0.
+    if selector == "phoenix-aces":
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            default = Spectrum.from_grid(*point)
+        assert default.meta == canonical.meta
+        np.testing.assert_array_equal(default.flux, canonical.flux)
+
+
 def test_native_aliases_preserve_model_plane_and_interpolation(native_library):
     selector, kwargs, teffs, loggs, metallicities = native_library
-    native = "feh" if selector == "phoenix" else "mh"
+    native = "feh" if selector == "phoenix-aces" else "mh"
     default = Spectrum.from_grid(teffs[0], loggs[0], **kwargs)
     explicit_zero = Spectrum.from_grid(teffs[0], loggs[0], metallicity=0., **kwargs)
     np.testing.assert_array_equal(default.flux, explicit_zero.flux)
@@ -143,7 +181,9 @@ def test_grid_bounds_and_native_retrieval(native_library, grid_class):
         kwargs = dict(kwargs, center=np.array([source.wavelength.value.mean()]) * u.AA,
                       width=np.array([1.01 * np.ptp(source.wavelength.value)]) * u.AA)
     grid = grid_class(teffs, loggs, metallicity_bds=metallicities, **kwargs)
-    assert grid.metallicity_type == ("feh" if selector == "phoenix" else "mh")
+    assert grid.metallicity_type == ("feh" if selector == "phoenix-aces" else "mh")
+    identity = "mps-atlas-set1" if selector == "mps-atlas" else selector
+    assert grid.model_grid == grid.meta["source_library"] == identity
     assert grid.meta["metallicity_type"] == grid.metallicity_type
     assert grid.meta["metallicities"] == tuple(metallicities)
     np.testing.assert_array_equal(grid.metallicities, metallicities)
@@ -153,7 +193,7 @@ def test_grid_bounds_and_native_retrieval(native_library, grid_class):
     np.testing.assert_array_equal(result, getattr(grid, get)(*query))
     lower = getattr(grid, get)(teffs[0], loggs[0], metallicity=metallicities[0])
     np.testing.assert_allclose(result, lower * 4.5)
-    native = "feh" if selector == "phoenix" else "mh"
+    native = "feh" if selector == "phoenix-aces" else "mh"
     np.testing.assert_array_equal(
         result, getattr(grid, get)(query[0], query[1], **{native: query[2]})
     )
@@ -194,7 +234,7 @@ def test_conflicting_bounds_fail_before_io(grid_class):
 
 @pytest.mark.parametrize("grid_class", (SpectralGrid, BinnedSpectralGrid))
 @pytest.mark.parametrize("selector", (
-    "phoenix", "newera", "newera_gaia", "newera_jwst", "newera_lowres",
+    "phoenix-aces", "newera-hsr", "newera-gaia", "newera-jwst", "newera-lowres",
 ))
 @pytest.mark.parametrize("keywords", (
     {"metallicity": 0.}, {"feh": 0.}, {"mh": 0.}, {"feh": 0., "mh": 0.},
@@ -228,7 +268,7 @@ def test_grid_still_skips_unavailable_newera_models(monkeypatch, grid_class, mis
         options = {"center": np.array([9900.]) * u.AA,
                    "width": np.array([202.]) * u.AA}
     grid = grid_class((3500, 3600), (4., 4.), metallicity_bds=(0., 0.),
-                      model_grid="newera_jwst", **options)
+                      model_grid="newera-jwst", **options)
     assert not grid.fluxes[3600][4.]
     expected = [2.] if grid_class is BinnedSpectralGrid else [1., 2., 3.]
     np.testing.assert_allclose(grid.fluxes[3500][4.][0.].to_value(flux_unit), expected)
@@ -239,7 +279,7 @@ def test_grid_still_skips_unavailable_newera_models(monkeypatch, grid_class, mis
 
 def test_phoenix_rejects_non_native_mh():
     with pytest.raises(ValueError, match="not native"):
-        Spectrum.from_grid(3500, 4., mh=0., model_grid="phoenix")
+        Spectrum.from_grid(3500, 4., mh=0., model_grid="phoenix-aces")
 
 
 def test_newera_subset_range_alias_filters_same_inventory(hsr_inventory, monkeypatch):
@@ -262,7 +302,7 @@ def test_newera_subset_range_alias_filters_same_inventory(hsr_inventory, monkeyp
 @pytest.mark.parametrize("coordinate", ("metallicity", "native"))
 def test_factory_explicit_none_is_invalid(factory, selector, coordinate, forbid_library_io):
     name = coordinate if coordinate != "native" else (
-        "feh" if selector == "phoenix" else "mh"
+        "feh" if selector == "phoenix-aces" else "mh"
     )
     options = {"filters": []} if factory.__self__ is SED else {}
     message = f"{name} must be a numeric value"
@@ -280,11 +320,11 @@ def test_factory_positional_none_is_invalid(factory, forbid_library_io):
 
 
 @pytest.mark.parametrize("grid_class, name, selector", (
-    (SpectralGrid, "metallicity_bds", "phoenix"),
-    (SpectralGrid, "mh_bds", "sphinx"),
-    (BinnedSpectralGrid, "metallicity_bds", "phoenix"),
-    (BinnedSpectralGrid, "mh_bds", "sphinx"),
-    (SEDGrid, "metallicity_bds", "phoenix"),
+    (SpectralGrid, "metallicity_bds", "phoenix-aces"),
+    (SpectralGrid, "mh_bds", "sphinx-i"),
+    (BinnedSpectralGrid, "metallicity_bds", "phoenix-aces"),
+    (BinnedSpectralGrid, "mh_bds", "sphinx-i"),
+    (SEDGrid, "metallicity_bds", "phoenix-aces"),
 ))
 def test_bounds_explicit_none_is_invalid(grid_class, name, selector, forbid_library_io):
     with pytest.raises(TypeError) as error:
@@ -293,11 +333,11 @@ def test_bounds_explicit_none_is_invalid(grid_class, name, selector, forbid_libr
 
 
 @pytest.mark.parametrize("grid_class, method, selector", (
-    (SpectralGrid, "get_flux", "phoenix"),
-    (SpectralGrid, "get_flux", "sphinx"),
-    (BinnedSpectralGrid, "get_spectrum", "phoenix"),
-    (BinnedSpectralGrid, "get_spectrum", "sphinx"),
-    (SEDGrid, "get_SED", "phoenix"),
+    (SpectralGrid, "get_flux", "phoenix-aces"),
+    (SpectralGrid, "get_flux", "sphinx-i"),
+    (BinnedSpectralGrid, "get_spectrum", "phoenix-aces"),
+    (BinnedSpectralGrid, "get_spectrum", "sphinx-i"),
+    (SEDGrid, "get_SED", "phoenix-aces"),
 ))
 @pytest.mark.parametrize("coordinate", ("metallicity", "native"))
 def test_grid_retrieval_explicit_none_is_invalid(grid_class, method, selector, coordinate):
@@ -305,7 +345,7 @@ def test_grid_retrieval_explicit_none_is_invalid(grid_class, method, selector, c
     grid = grid_class.__new__(grid_class)
     grid.model_grid = selector
     name = coordinate if coordinate != "native" else (
-        "feh" if selector == "phoenix" else "mh"
+        "feh" if selector == "phoenix-aces" else "mh"
     )
     with pytest.raises(TypeError) as error:
         getattr(grid, method)(3500, 4., **{name: None})
@@ -349,22 +389,22 @@ def test_omitted_range_preserves_full_metallicity_inventory(hsr_inventory, monke
 
 
 def test_resolver_distinguishes_omission_from_explicit_none():
-    assert resolve_metallicity(UNSET, "phoenix", default=0.) == 0.
+    assert resolve_metallicity(UNSET, "phoenix-aces", default=0.) == 0.
     assert resolve_metallicity(
-        UNSET, "newera", default=None, parameter="metallicity_range"
+        UNSET, "newera-hsr", default=None, parameter="metallicity_range"
     ) is None
     with pytest.raises(TypeError, match="^Missing required argument: metallicity$"):
-        resolve_metallicity(UNSET, "phoenix")
+        resolve_metallicity(UNSET, "phoenix-aces")
     for default in (UNSET, 0., None):
         with pytest.raises(TypeError, match="^metallicity must be a numeric value"):
-            resolve_metallicity(None, "phoenix", default=default)
+            resolve_metallicity(None, "phoenix-aces", default=default)
 
 
 @pytest.mark.parametrize("keywords", ({"metallicity": None, "mh": 0.},
                                       {"metallicity": 0., "mh": None}))
 def test_explicit_none_still_counts_as_supplied_for_conflicts(keywords):
     with pytest.raises(ValueError, match="only one metallicity keyword"):
-        Spectrum.from_grid(3500, 4., model_grid="sphinx", **keywords)
+        Spectrum.from_grid(3500, 4., model_grid="sphinx-i", **keywords)
 
 
 @pytest.mark.parametrize("helper", (
@@ -390,13 +430,15 @@ def test_sed_and_metadata_transformations(native_library):
         flux=np.ones(source.flux.size) * u.dimensionless_unscaled,
     )
     sed = SED.from_grid(teffs[0], loggs[0], metallicity=metallicities[0], filters=[filt], **kwargs)
-    native = "feh" if selector == "phoenix" else "mh"
+    native = "feh" if selector == "phoenix-aces" else "mh"
     alias = SED.from_grid(teffs[0], loggs[0], filters=[filt], **{native: metallicities[0]}, **kwargs)
     np.testing.assert_array_equal(alias.flux, sed.flux)
+    assert sed.model_grid == sed.meta["source_library"] == source.model_grid
     assert sed.meta["metallicity"] == metallicities[0]
     assert sed.meta["metallicity_type"] == native
     selected = source.select_wavelength(source.wavelength[0], source.wavelength[-1])
     assert selected.meta == source.meta
+    assert selected.model_grid == source.model_grid
     binned = source.bin(
         np.array([source.wavelength.value.mean()]) * u.AA,
         np.array([1.01 * np.ptp(source.wavelength.value)]) * u.AA,
@@ -404,13 +446,19 @@ def test_sed_and_metadata_transformations(native_library):
     assert binned.meta == source.meta
     binned.meta["metallicity"] = 100
     assert source.meta["metallicity"] == metallicities[0]
-    if selector == "phoenix":
+    if selector == "phoenix-aces":
         grid = SEDGrid(teffs, loggs, metallicity_bds=metallicities, filters=[filt])
         query = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
         np.testing.assert_array_equal(
             grid.get_SED(query[0], query[1], metallicity=query[2]),
             grid.get_SED(query[0], query[1], feh=query[2]),
         )
+        assert grid.model_grid == grid.meta["source_library"] == "phoenix-aces"
+        with pytest.warns(DeprecationWarning, match="'phoenix'.*'phoenix-aces'") as caught:
+            old_grid = SEDGrid(teffs, loggs, metallicities, [filt], model_grid="phoenix")
+        assert len(caught) == 1
+        assert old_grid.meta == grid.meta
+        np.testing.assert_array_equal(old_grid.get_SED(*query), grid.get_SED(*query))
         assert grid.meta["metallicity_type"] == "feh"
         for removed in ("feh_bds", "fehs", "grid_fehs"):
             with pytest.raises(AttributeError, match=removed):
@@ -420,9 +468,12 @@ def test_sed_and_metadata_transformations(native_library):
 @pytest.mark.parametrize("helper", (
     utils.load_newera_wavelength_array, utils.load_newera_flux_array,
 ))
-@pytest.mark.parametrize("selector", ("newera_gaia", "newera_jwst", "newera_lowres"))
+@pytest.mark.parametrize("selector", ("newera-gaia", "newera-jwst", "newera-lowres"))
 def test_reduced_utility_storage_and_native_aliases(reduced_headers, helper, selector):
     canonical = helper(3350, 5., metallicity=0., grid_name=selector)
+    old = OLD_SELECTORS[selector]
+    with pytest.warns(DeprecationWarning, match=f"'{old}'.*'{selector}'"):
+        np.testing.assert_array_equal(canonical, helper(3350, 5., mh=0., grid_name=old))
     np.testing.assert_array_equal(canonical, helper(3350, 5., mh=0., grid_name=selector))
     with pytest.warns(DeprecationWarning, match="no .* conversion"):
         value = helper(3350, 5., z=0., grid_name=selector)
@@ -489,7 +540,7 @@ def test_sed_coordinate_conflict():
 
 
 @pytest.mark.parametrize("selector", (
-    *(selector for selector in SELECTORS if selector != "phoenix"),
+    *(selector for selector in SELECTORS if selector != "phoenix-aces"),
 ))
 @pytest.mark.parametrize("factory", (Spectrum.from_grid, SED.from_grid))
 def test_mh_libraries_reject_feh_before_io_without_warning(selector, factory):

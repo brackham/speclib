@@ -11,7 +11,7 @@ def test_spectral_grid_clips_bounds_to_available_grid():
             teff_bds=(2800.0, 3400.0),
             logg_bds=(3.5, 5.5),
             metallicity_bds=(-0.5, 0.5),
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.5,
             wavelength=np.linspace(1.0, 2.0, 10) * u.micron,
         )

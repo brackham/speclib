@@ -1203,7 +1203,7 @@ def _check_instrument_source_resolution(metadata, profile, model_grid=None, expl
     native_r = metadata.get("native_resolving_power")
     if (
         native_r is None
-        and (model_grid or metadata.get("source_library")) == "sphinx"
+        and (model_grid or metadata.get("source_library")) in ("sphinx-i", "sphinx")
     ):
         warnings.warn(
             "SPHINX is a low-resolution source; instrument broadening cannot "
@@ -1498,6 +1498,10 @@ class Spectrum(SpecutilsSpectrum):
         if isinstance(kwargs.get("wcs"), WCS):
             kwargs.setdefault("move_spectral_axis", "last")
         super().__init__(**kwargs)
+        # Derived spectra carry their library identity in the copied metadata.
+        source = self.meta.get("source_library")
+        if isinstance(source, str) and source in utils.VALID_MODELS:
+            self.model_grid = source
         intervals = intervals_from_meta(self.meta)
         if intervals is not None:
             outside = interval_membership(intervals, self.wavelength) < 0
@@ -1574,7 +1578,7 @@ class Spectrum(SpecutilsSpectrum):
         wavelength=None,
         wl_min=None,
         wl_max=None,
-        model_grid="phoenix",
+        model_grid="phoenix-aces",
         interpolate=True,
         verbose=False,
         *,
@@ -1608,7 +1612,7 @@ class Spectrum(SpecutilsSpectrum):
             slice and is not an interpolation dimension.
 
         co_ratio : float, optional
-            Carbon-to-oxygen ratio. Required when ``model_grid="sphinx"`` and
+            Carbon-to-oxygen ratio. Required when ``model_grid="sphinx-i"`` and
             ignored by other model grids.
 
         wavelength : `~astropy.units.Quantity`, optional
@@ -1621,7 +1625,7 @@ class Spectrum(SpecutilsSpectrum):
             Maximum wavelength of the model spectrum.
 
         model_grid : str, optional
-            Name of the model grid.
+            Model-library selector (default: ``"phoenix-aces"``).
 
         verbose : bool, optional
             Print details for debugging.
@@ -1636,23 +1640,11 @@ class Spectrum(SpecutilsSpectrum):
         spec : `~speclib.Spectrum`
             A spectrum for the specified parameters.
         """
-        # First check that the model_grid is valid.
-        requested_model_grid = model_grid.lower()
-        if requested_model_grid not in utils.VALID_MODELS:
-            raise NotImplementedError(
-                f'"{requested_model_grid}" model grid not found. '
-                + "Currently supported models are: "
-                + str(utils.VALID_MODELS)
-            )
-        mps_atlas_set = None
-        if requested_model_grid in utils.MPS_ATLAS_SELECTORS:
-            mps_atlas_set = utils.normalize_mps_atlas_set(requested_model_grid)
-            self.model_grid = utils.canonical_mps_atlas_selector(mps_atlas_set)
-        else:
-            self.model_grid = requested_model_grid
+        model_grid = utils._normalize_model_grid(model_grid, validate=True)
+        mps_atlas_set = utils.MPS_ATLAS_SELECTORS.get(model_grid)
 
         metallicity = resolve_metallicity(
-            metallicity, self.model_grid, feh=feh, mh=mh, default=0.0
+            metallicity, model_grid, feh=feh, mh=mh, default=0.0
         )
         selected_metallicity = None
 
@@ -1660,7 +1652,7 @@ class Spectrum(SpecutilsSpectrum):
         # from the exact filenames in the extracted V4 archive.
         sphinx_combinations = None
         mps_atlas_combinations = None
-        if self.model_grid == "sphinx":
+        if model_grid == "sphinx-i":
             self.grid_points, sphinx_combinations, co_ratio = _sphinx_grid_slice(
                 co_ratio
             )
@@ -1669,7 +1661,7 @@ class Spectrum(SpecutilsSpectrum):
                 teff,
                 logg,
                 metallicity,
-                utils.GRID_POINTS[self.model_grid],
+                utils.GRID_POINTS[model_grid],
                 mps_atlas_set,
             )
             self.grid_points, mps_atlas_combinations = _mps_atlas_grid_slice(
@@ -1679,12 +1671,12 @@ class Spectrum(SpecutilsSpectrum):
                 teff, logg, metallicity, self.grid_points, mps_atlas_set
             )
         else:
-            self.grid_points = utils.GRID_POINTS[self.model_grid]
+            self.grid_points = utils.GRID_POINTS[model_grid]
         self.grid_teffs = self.grid_points["grid_teffs"]
         self.grid_loggs = self.grid_points["grid_loggs"]
         self.grid_metallicities = self.grid_points["grid_metallicities"]
 
-        if self.model_grid == "phoenix":
+        if model_grid == "phoenix-aces":
             lib_wave_unit = u.AA
             lib_flux_unit = u.Unit("erg/(s * cm^3)")
             cache_dir = utils.get_library_root() / "phoenix"
@@ -1755,7 +1747,7 @@ class Spectrum(SpecutilsSpectrum):
                 fname = fname_str.format(teff, logg, metallicity)
                 flux = utils.load_flux_array(fname, cache_dir, ftp_url)
 
-        elif self.model_grid == "newera":
+        elif model_grid == "newera-hsr":
             import h5py
 
             lib_wave_unit = u.AA
@@ -1829,8 +1821,8 @@ class Spectrum(SpecutilsSpectrum):
                 wave_lib, flux = load_flux_from_h5(teff, logg, metallicity, alpha)
                 selected_metallicity = native_key[2]
 
-        elif self.model_grid in ["newera_gaia", "newera_jwst", "newera_lowres"]:
-            grid_name = self.model_grid
+        elif model_grid in utils.NEWERA_TARBALLS:
+            grid_name = model_grid
             lib_wave_unit = u.nm
             lib_flux_unit = u.W / (u.m**2 * u.nm)
 
@@ -1902,7 +1894,7 @@ class Spectrum(SpecutilsSpectrum):
             else:
                 flux = load_flux(teff, logg, selected_metallicity, alpha)
 
-        elif self.model_grid == "drift-phoenix":
+        elif model_grid == "drift-phoenix":
             # Only works if the user has already cached the DRIFT-PHOENIX model grid
             lib_wave_unit = u.AA
             lib_flux_unit = u.Unit("erg/(s * cm^2 * angstrom)")
@@ -1958,7 +1950,7 @@ class Spectrum(SpecutilsSpectrum):
                 fname = fname_str.format(teff, logg, metallicity)
                 wave_lib, flux = np.loadtxt(cache_dir / fname, unpack=True)
 
-        elif self.model_grid == "nextgen-solar":
+        elif model_grid == "nextgen-solar":
             # Only works if the user has already cached the NextGen model grid
             lib_wave_unit = u.AA
             lib_flux_unit = u.Unit("erg/(s * cm^2 * angstrom)")
@@ -2009,7 +2001,7 @@ class Spectrum(SpecutilsSpectrum):
                 fname = fname_str.format(teff, logg, metallicity)
                 wave_lib, flux = np.loadtxt(cache_dir / fname, unpack=True)
 
-        elif self.model_grid == "sphinx":
+        elif model_grid == "sphinx-i":
             lib_wave_unit = u.micron
             lib_flux_unit = u.Unit("W/(m^2 * m)")
 
@@ -2174,20 +2166,20 @@ class Spectrum(SpecutilsSpectrum):
         if wavelength is not None:
             spec = spec.resample(wavelength)
 
-        spec.model_grid = self.model_grid
-        if self.model_grid in METALLICITY_TYPES:
+        spec.model_grid = model_grid
+        if model_grid in METALLICITY_TYPES:
             spec.meta.update(
-                source_library=self.model_grid,
+                source_library=model_grid,
                 teff=float(teff),
                 logg=float(logg),
                 metallicity=float(
                     metallicity if selected_metallicity is None else selected_metallicity
                 ),
-                metallicity_type=METALLICITY_TYPES[self.model_grid],
+                metallicity_type=METALLICITY_TYPES[model_grid],
             )
-        if self.model_grid.startswith("newera"):
+        if model_grid.startswith("newera-"):
             spec.meta["alpha"] = float(alpha)
-        if self.model_grid == "sphinx":
+        if model_grid == "sphinx-i":
             spec.meta["co_ratio"] = float(co_ratio)
         if mps_atlas_set is not None:
             spec.model_set = mps_atlas_set
@@ -3105,7 +3097,7 @@ class SpectralGrid(MetallicityGridMetadata):
         The fluxes of the model grid. Sorted by fluxes[teff][logg][metallicity].
 
     model_grid : str
-        Accepted model selector. PHOENIX, SPHINX, and the reduced NewEra
+        Accepted model selector. PHOENIX-ACES, SPHINX I V4, and the reduced NewEra
         products are the primary documented families; compatibility selectors
         have additional cache requirements.
 
@@ -3180,7 +3172,7 @@ class SpectralGrid(MetallicityGridMetadata):
         metallicity_bds=UNSET,
         wavelength=None,
         spectral_resolution=None,
-        model_grid="phoenix",
+        model_grid="phoenix-aces",
         spectral_resolving_power=None,
         co_ratio=None,
         *,
@@ -3213,15 +3205,16 @@ class SpectralGrid(MetallicityGridMetadata):
             Constant resolving power to apply to every spectrum.
 
         model_grid : str, optional
-            Name of the model grid.
+            Model-library selector (default: ``"phoenix-aces"``).
 
         co_ratio : float, optional
             Fixed carbon-to-oxygen ratio for a SPHINX grid instance. Required
-            for ``model_grid="sphinx"`` and ignored for other grids.
+            for ``model_grid="sphinx-i"`` and ignored for other grids.
         """
         reject_grid_metallicity_keywords(kwargs)
+        self.model_grid = utils._normalize_model_grid(model_grid, validate=True)
         metallicity_bds = resolve_metallicity(
-            metallicity_bds, model_grid, mh=mh_bds,
+            metallicity_bds, self.model_grid, mh=mh_bds,
             parameter="metallicity_bds",
         )
         if (
@@ -3237,24 +3230,10 @@ class SpectralGrid(MetallicityGridMetadata):
         if spectral_resolving_power is not None:
             _validate_resolving_power(spectral_resolving_power)
 
-        # First check that the model_grid is valid.
-        requested_model_grid = model_grid.lower()
-        if requested_model_grid not in utils.VALID_MODELS:
-            raise NotImplementedError(
-                f'"{requested_model_grid}" model grid not found. '
-                + "Currently supported models are: "
-                + str(utils.VALID_MODELS)
-            )
-
         self.co_ratio = co_ratio
-        self.model_set = None
         mps_atlas_combinations = None
-        if requested_model_grid in utils.MPS_ATLAS_SELECTORS:
-            self.model_set = utils.normalize_mps_atlas_set(requested_model_grid)
-            self.model_grid = utils.canonical_mps_atlas_selector(self.model_set)
-        else:
-            self.model_grid = requested_model_grid
-        if self.model_grid == "sphinx":
+        self.model_set = utils.MPS_ATLAS_SELECTORS.get(self.model_grid)
+        if self.model_grid == "sphinx-i":
             self.grid_points, _, self.co_ratio = _sphinx_grid_slice(co_ratio)
         elif self.model_set is not None:
             self.grid_points, mps_atlas_combinations = _mps_atlas_grid_slice(
@@ -3294,7 +3273,7 @@ class SpectralGrid(MetallicityGridMetadata):
         data = []
         spec = None
         spectrum_kwargs = dict(kwargs)
-        if self.model_grid == "sphinx":
+        if self.model_grid == "sphinx-i":
             spectrum_kwargs["co_ratio"] = self.co_ratio
         if mps_atlas_combinations is not None:
             within_bounds = (
@@ -3329,7 +3308,7 @@ class SpectralGrid(MetallicityGridMetadata):
             except (ValueError, FileNotFoundError) as exc:
                 if self.model_set is not None or (
                     isinstance(exc, FileNotFoundError)
-                    and not self.model_grid.startswith("newera")
+                    and not self.model_grid.startswith("newera-")
                 ):
                     raise
                 # Skip combinations that do not exist in sparse grids.
@@ -3640,10 +3619,10 @@ class SpectralGrid(MetallicityGridMetadata):
             raise ValueError(message)
 
         if self.model_grid in [
-            "newera_gaia",
-            "newera_jwst",
-            "newera_lowres",
-            "sphinx",
+            "newera-gaia",
+            "newera-jwst",
+            "newera-lowres",
+            "sphinx-i",
             "mps-atlas-set1",
             "mps-atlas-set2",
         ]:
@@ -3652,7 +3631,7 @@ class SpectralGrid(MetallicityGridMetadata):
 
             if not interpolate:
                 if self.model_grid in {
-                    "sphinx",
+                    "sphinx-i",
                     "mps-atlas-set1",
                     "mps-atlas-set2",
                 }:
@@ -3670,7 +3649,7 @@ class SpectralGrid(MetallicityGridMetadata):
                         (teff, logg, metallicity),
                     )
                 except KeyError:
-                    if self.model_grid == "sphinx":
+                    if self.model_grid == "sphinx-i":
                         raise ValueError(
                             "Cannot interpolate this SPHINX point because the "
                             "selected C/O slice lacks a required corner model."
@@ -3781,7 +3760,7 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
 
     def __init__(
         self, teff_bds, logg_bds, metallicity_bds=UNSET, center=None, width=None,
-        model_grid="phoenix", *, mh_bds=UNSET, **kwargs
+        model_grid="phoenix-aces", *, mh_bds=UNSET, **kwargs
     ):
         """
         Parameters
@@ -3810,31 +3789,19 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
             model family.
         """
         reject_grid_metallicity_keywords(kwargs)
+        self.model_grid = utils._normalize_model_grid(model_grid, validate=True)
         metallicity_bds = resolve_metallicity(
-            metallicity_bds, model_grid, mh=mh_bds,
+            metallicity_bds, self.model_grid, mh=mh_bds,
             parameter="metallicity_bds",
         )
         if center is None or width is None:
             raise TypeError("center and width are required")
-        # First check that the model_grid is valid.
-        requested_model_grid = model_grid.lower()
-        if requested_model_grid not in utils.VALID_MODELS:
-            raise NotImplementedError(
-                f'"{requested_model_grid}" model grid not found. '
-                + "Currently supported models are: "
-                + str(utils.VALID_MODELS)
-            )
-        self.model_set = None
-        if requested_model_grid in utils.MPS_ATLAS_SELECTORS:
-            self.model_set = utils.normalize_mps_atlas_set(requested_model_grid)
-            self.model_grid = utils.canonical_mps_atlas_selector(self.model_set)
-        else:
-            self.model_grid = requested_model_grid
+        self.model_set = utils.MPS_ATLAS_SELECTORS.get(self.model_grid)
 
         # Define grid points
         sphinx_combinations = None
         mps_atlas_combinations = None
-        if self.model_grid == "sphinx":
+        if self.model_grid == "sphinx-i":
             co_ratio = kwargs.get("co_ratio")
             (
                 self.grid_points,
@@ -3900,7 +3867,7 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         fluxes = {teff: {logg: {} for logg in self.loggs} for teff in self.teffs}
         sparse_combinations = (
             sphinx_combinations
-            if self.model_grid == "sphinx"
+            if self.model_grid == "sphinx-i"
             else mps_atlas_combinations
         )
         if sparse_combinations is not None:
@@ -3927,7 +3894,7 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
                                 teff, logg, metallicity, model_grid=self.model_grid, **kwargs
                             )
                         except (ValueError, FileNotFoundError):
-                            if not self.model_grid.startswith("newera"):
+                            if not self.model_grid.startswith("newera-"):
                                 raise
                             continue
                         bs = spectrum.bin(center, width)
@@ -3984,7 +3951,7 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
                     message += f"\tInput {p}: {i}. Valid range: {r}\n"
             raise ValueError(message)
 
-        if self.model_grid == "sphinx" or self.model_set is not None:
+        if self.model_grid == "sphinx-i" or self.model_set is not None:
             if not self.points.size:
                 raise ValueError("BinnedSpectralGrid contains no spectra")
             if not interpolate:

@@ -5,7 +5,7 @@ import copy
 from importlib.resources import files
 
 from .core import Spectrum
-from .utils import interpolate
+from .utils import _normalize_model_grid, interpolate
 from ._metallicity import UNSET, MetallicityGridMetadata, resolve_metallicity
 
 __all__ = ["Filter", "SED", "SEDGrid", "apply_filter", "mag_to_flux"]
@@ -113,9 +113,13 @@ class SED(object):
         Filtered fluxes.
     """
 
-    def __init__(self, spec, filters, model_grid="phoenix"):
+    def __init__(self, spec, filters, model_grid="phoenix-aces"):
         self.meta = copy.deepcopy(spec.meta)
-        self.model_grid = getattr(spec, "model_grid", model_grid)
+        fallback = _normalize_model_grid(model_grid)
+        label = getattr(spec, "model_grid", fallback)
+        self.model_grid = _normalize_model_grid(label)
+        if "source_library" in self.meta and self.meta["source_library"] == label:
+            self.meta["source_library"] = self.model_grid
         wavelength = []
         bandwidth = []
         flux = []
@@ -131,7 +135,7 @@ class SED(object):
 
     @classmethod
     def from_grid(
-        self, teff, logg, metallicity=UNSET, filters=None, model_grid="phoenix",
+        self, teff, logg, metallicity=UNSET, filters=None, model_grid="phoenix-aces",
         *, feh=UNSET, mh=UNSET, **kwargs
     ):
         """
@@ -151,12 +155,13 @@ class SED(object):
         filters : list
             List of `~speclib.Filter` objects
         model_grid : str
-            Name of model grid (default 'phoenix')
+            Name of model grid (default 'phoenix-aces')
 
         Returns
         -------
         `~speclib.SED`
         """
+        model_grid = _normalize_model_grid(model_grid)
         metallicity = resolve_metallicity(metallicity, model_grid, feh=feh, mh=mh)
         if filters is None:
             raise TypeError("filters is required")
@@ -193,7 +198,7 @@ class SEDGrid(MetallicityGridMetadata):
         The fluxes of the model grid. Sorted by fluxes[teff][logg][metallicity].
 
     model_grid : str
-        Name of the model grid. Only `phoenix` is currently supported.
+        Name of the model grid. Only `phoenix-aces` is currently supported.
 
     """
 
@@ -203,7 +208,7 @@ class SEDGrid(MetallicityGridMetadata):
         logg_bds,
         metallicity_bds=UNSET,
         filters=None,
-        model_grid="phoenix",
+        model_grid="phoenix-aces",
     ):
         """
         Parameters
@@ -221,17 +226,16 @@ class SEDGrid(MetallicityGridMetadata):
             An iterable of `~speclib.Filter` objects.
 
         model_grid : str, optional
-            Name of the model grid. Only `phoenix` is currently supported.
+            Name of the model grid. Only `phoenix-aces` is currently supported.
         """
+        self.model_grid = _normalize_model_grid(model_grid)
         metallicity_bds = resolve_metallicity(
-            metallicity_bds, model_grid, parameter="metallicity_bds"
+            metallicity_bds, self.model_grid, parameter="metallicity_bds"
         )
         if filters is None:
             raise TypeError("filters is required")
-        # First check that the model_grid is valid.
-        self.model_grid = model_grid.lower()
 
-        if self.model_grid == "phoenix":
+        if self.model_grid == "phoenix-aces":
             # Grid of effective temperatures
             grid_teffs = np.append(
                 np.arange(2300, 7100, 100), np.arange(7200, 12200, 200)
@@ -244,8 +248,8 @@ class SEDGrid(MetallicityGridMetadata):
             grid_metallicities = np.array([-4.0, -3.0, -2.0, -1.5, -1.0, -0.5, -0.0, +0.5, +1.0])
         else:
             raise NotImplementedError(
-                f'"{model_grid}" model grid not found. '
-                + "Only PHOENIX models are currently supported."
+                f'"{self.model_grid}" model grid not found. '
+                + "Only PHOENIX-ACES (phoenix-aces) is currently supported."
             )
 
         # Then ensure that the bounds given are valid.

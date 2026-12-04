@@ -84,9 +84,9 @@ def test_set_library_root(tmp_path):
 
 
 def test_download_newera_grid_overwrite_cleans_cache(monkeypatch, tmp_path):
-    grid_name = "newera_jwst"
+    grid_name = "newera-jwst"
     utils.set_library_root(tmp_path)
-    cache_dir = tmp_path / grid_name
+    cache_dir = tmp_path / "newera_jwst"
     cache_dir.mkdir()
 
     leftover_file = cache_dir / "old.txt"
@@ -134,9 +134,9 @@ def test_download_newera_grid_overwrite_cleans_cache(monkeypatch, tmp_path):
 
 
 def test_download_newera_grid_preserves_cache_when_not_overwriting(monkeypatch, tmp_path):
-    grid_name = "newera_gaia"
+    grid_name = "newera-gaia"
     utils.set_library_root(tmp_path)
-    cache_dir = tmp_path / grid_name
+    cache_dir = tmp_path / "newera_gaia"
     cache_dir.mkdir()
 
     leftover_file = cache_dir / "keep.txt"
@@ -171,8 +171,8 @@ def test_download_newera_grid_preserves_cache_when_not_overwriting(monkeypatch, 
 
 
 def test_download_newera_grid_skips_extraction_by_default(monkeypatch, tmp_path):
-    grid_name = "newera_lowres"
-    cache_dir = tmp_path / grid_name
+    grid_name = "newera-lowres"
+    cache_dir = tmp_path / "newera_lowres"
     tar_path = cache_dir / utils.NEWERA_TARBALLS[grid_name]
     extracted = []
 
