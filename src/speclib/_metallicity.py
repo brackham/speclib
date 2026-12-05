@@ -24,6 +24,7 @@ METALLICITY_TYPES = {
     "newera-jwst": "mh",
     "newera-lowres": "mh",
     "sphinx-i": "mh",
+    "sphinx-ii": "mh",
     "mps-atlas": "mh",
     "mps-atlas-set1": "mh",
     "mps-atlas-set2": "mh",

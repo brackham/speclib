@@ -56,3 +56,26 @@ The representative files have 1,406 samples spanning 0.1000553–99.01537 μm.
 Midpoint λ/|Δλ| is 250.5 over 1,323 intervals, 84.4 across one transition
 near 20 μm, and 50.5 over the remaining 81 intervals. No wavelength-dependent
 line-spread function is provided. Sampling alone cannot establish one.
+
+## Implementation and verification
+
+Use Pooch with the versioned record and the published MD5 before extracting.
+Python's standard archive modules do not decode 7z. The authors' external
+7z executable and system libarchive have platform-specific installation
+requirements. Py7zr supplies a common Python API across the supported
+interpreters. Only regular spectral members with recognized paths are
+extracted in a temporary directory. A standard-library SQLite file indexes
+the original member paths and losslessly compressed text for random access.
+Replacing the completed file atomically avoids publishing a half-extracted
+grid and avoids repeated decompression of the solid 7z during retrieval.
+
+A scan of all 21,591 members found one identical wavelength array and header
+throughout, with finite, nonnegative surface fluxes. As an independent check,
+libarchive extracted five reference files directly from the original 7z
+archives. At 2700 K, [M/H] = 0 and C/O = 0.5, they cover condensates, gray
+(1, −29), gray (0.5, −28), and minimal gray (0.5, −29) at log g = 5,
+plus minimal gray at log g = 4. Each native array was reversed and multiplied
+by 10⁴ for wavelength and 10⁻⁷ for flux. Across all 7,030 samples the maximum
+relative differences from Spectrum.from_grid were 3.34 × 10⁻¹⁶ in wavelength
+and 4.45 × 10⁻¹⁶ in flux (upper bounds). The regression suite uses miniature
+local 7z archives and never contacts Zenodo.
