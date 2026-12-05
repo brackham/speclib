@@ -20,6 +20,7 @@ from pathlib import Path, PurePosixPath
 from urllib.error import URLError
 
 from ._metallicity import UNSET, resolve_metallicity
+from ._sphinx_ii import available_sphinx_ii_models, download_sphinx_ii_grid
 
 __all__ = [
     "download_file",
@@ -29,6 +30,8 @@ __all__ = [
     "download_kostogryz2026_spectra",
     "download_smitha2025_spectra",
     "download_sphinx_grid",
+    "download_sphinx_ii_grid",
+    "available_sphinx_ii_models",
     "get_newera_record_id",
     "load_newera_model_list",
     "load_mps_atlas_model_list",
@@ -2835,6 +2838,7 @@ VALID_MODELS = [
     "nextgen-solar",
     "phoenix-aces",
     "sphinx-i",
+    "sphinx-ii",
 ]
 
 _DEPRECATED_MODEL_GRIDS = {

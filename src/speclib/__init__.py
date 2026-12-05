@@ -34,6 +34,8 @@ from .utils import (
     download_phoenix_grid,
     download_smitha2025_spectra,
     download_sphinx_grid,
+    download_sphinx_ii_grid,
+    available_sphinx_ii_models,
 )
 
 __all__ = [
@@ -59,4 +61,6 @@ __all__ = [
     "download_newera_grid",
     "download_smitha2025_spectra",
     "download_sphinx_grid",
+    "available_sphinx_ii_models",
+    "download_sphinx_ii_grid",
 ]

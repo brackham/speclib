@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sphinx-ii` loads SPHINX II V3 condensate and gray-cloud spectra.
+  Spectra, grids, and synthetic photometry support fixed C/O, cloud treatment,
+  gray opacity, and mixing length. The selected archive downloads on demand.
+  `available_sphinx_ii_models()` lists its native combinations. (#115)
+
 - `Spectrum.observed_by()` and `SpectralGrid.observed_by()` accept
   `on_invalid="raise"` (default, unchanged strict behavior) or `"nan"`. With
   explicit `wavelength=`, `"nan"` models every bin whose complete implicit

@@ -10,9 +10,9 @@ Retrieve an interpolated or nearest model from an existing grid:
 
 Interpolation is linear at each wavelength in the three axes
 :math:`T_\mathrm{eff}`, :math:`\log g`, and metallicity. It assumes that the
-corner spectra share a wavelength axis. C/O (SPHINX), alpha enhancement
-(NewEra), and the selected MPS-ATLAS set identify fixed slices or flavors and
-are not interpolated.
+corner spectra share a wavelength axis. Both SPHINX libraries hold C/O fixed.
+SPHINX II also fixes cloud treatment, opacity, and mixing length. NewEra fixes
+alpha enhancement, and MPS-ATLAS fixes the selected model set.
 
 ``metallicity`` always means the selected library's native coordinate:
 [Fe/H] for PHOENIX-ACES, [M/H] for NewEra, SPHINX, and MPS-ATLAS.
@@ -40,8 +40,8 @@ Incomplete grids
 ----------------
 
 PHOENIX has missing models at some combinations; NewEra explicitly excludes physically
-unavailable static models; SPHINX V4 and each MPS-ATLAS set are indexed from
-exact filenames.
+unavailable static models. Both SPHINX releases and each MPS-ATLAS set are
+indexed from exact filenames.
 
 For SPHINX, interpolation that needs a missing corner raises ``ValueError``
 and explains which corner is missing. Use nearest retrieval or choose another
@@ -65,8 +65,8 @@ retrieval outside the resulting ``teff_bds``, ``logg_bds``, or ``metallicity_bds
 raises ``ValueError``. No grid retrieval extrapolates beyond loaded bounds.
 
 ``Spectrum.from_grid`` does not run the constructor clipping step. MPS-ATLAS
-explicitly rejects a value beyond the selected set's indexed axes. Reduced
-NewEra rejects metallicities outside its interpolation range with
+and SPHINX II reject values beyond the selected set or slice's indexed axes.
+Reduced NewEra rejects metallicities outside its interpolation range with
 ``FileNotFoundError``, except when an exact one-decimal native lookup succeeds.
 For Teff/log g and other families,
 a value outside an axis can fail while finding bounds or loading a file.
