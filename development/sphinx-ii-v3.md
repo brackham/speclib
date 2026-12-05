@@ -45,6 +45,8 @@ Gray products prepend `Cldlog_<integer>_` (α = 1) or `Cld_<decimal>_`
 opacity coordinate. There are no duplicate physical tuples within any product.
 Exclude ATMS, filesystem metadata, and 116 top-level hidden spectrum-like
 filenames in the α = 0.5 archive that lack the temperature and full gravity.
+Each hidden file has the same byte count and archive CRC32 as a labeled
+spectrum already in the index.
 
 The gray parameter is log10 of the vertically uniform, wavelength-independent
 opacity in cm²/g as defined in the published paper. The mixing length is

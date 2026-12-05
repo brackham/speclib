@@ -26,6 +26,9 @@ Also cite the data product underlying your result:
   <https://doi.org/10.5281/zenodo.11392341>`_ and `Iyer et al. (2023)
   <https://doi.org/10.3847/1538-4357/acabc2>`_, as requested by the data
   record.
+* SPHINX II V3 (``sphinx-ii``): `Iyer et al. (2026)
+  <https://doi.org/10.3847/1538-4357/ae285d>`_ and the `V3 spectral archives
+  <https://doi.org/10.5281/zenodo.18476556>`_.
 * MPS-ATLAS: `Kostogryz et al. (2023)
   <https://doi.org/10.3847/2515-5172/acc180>`_, the `Edmond v3 data release
   <https://doi.org/10.17617/3.NJ56TR>`_, `Witzke et al. (2021)
