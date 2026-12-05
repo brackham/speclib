@@ -8,7 +8,7 @@ Load a model with :meth:`~speclib.Spectrum.from_grid`:
    from speclib import Spectrum
 
    spectrum = Spectrum.from_grid(
-       4000, 4.5, metallicity=0.0, model_grid="phoenix",
+       4000, 4.5, metallicity=0.0, model_grid="phoenix-aces",
    )
 
 This may download model files. Choose a product using :doc:`../models/index`,
@@ -28,13 +28,13 @@ Alpha enhancement and solar abundance mixtures can also differ between libraries
    * - Library / selector
      - Native coordinate
      - ``metallicity_type``
-   * - PHOENIX-ACES (``phoenix``)
+   * - PHOENIX-ACES (``phoenix-aces``)
      - [Fe/H]
      - ``"feh"``
-   * - NewEra (``newera``, ``newera_gaia``, ``newera_jwst``, ``newera_lowres``)
+   * - NewEra (``newera-hsr``, ``newera-gaia``, ``newera-jwst``, ``newera-lowres``)
      - [M/H]
      - ``"mh"``
-   * - SPHINX I (``sphinx``)
+   * - SPHINX I V4 (``sphinx-i``)
      - [M/H]; filename label ``logZ``
      - ``"mh"``
    * - MPS-ATLAS (``mps-atlas``, ``mps-atlas-set1``, ``mps-atlas-set2``)
@@ -78,7 +78,7 @@ model plane for exact/nearest retrieval, including filename rounding,
 or the requested coordinate for interpolation. Grid objects expose
 ``metallicities``, ``grid_metallicities``, ``metallicity_bds``, and
 ``metallicity_type``; ``meta["metallicities"]`` records the loaded axis values.
-SEDs inherit the spectrum metadata; SEDGrid supports PHOENIX only.
+SEDs inherit the spectrum metadata; SEDGrid supports PHOENIX-ACES only.
 Smitha products have neither metallicity metadata field.
 
 Select a Smitha et al. surface component by stellar type and component:
@@ -99,7 +99,12 @@ Additional accepted selectors
 -----------------------------
 
 ``Spectrum.from_grid`` also accepts ``drift-phoenix`` and ``nextgen-solar`` as
-compatibility paths that require users to arrange their caches. ``newera``
-selects individual high-sampling-rate HDF5 files. ``newera_gaia``,
-``newera_jwst``, and ``newera_lowres`` select the reduced archives described
-on :doc:`../models/newera`.
+compatibility paths that require users to arrange their caches.
+
+During beta, the former selectors ``phoenix``, ``sphinx``, and ``newera``
+emit a ``DeprecationWarning``. Use ``phoenix-aces`` (the default),
+``sphinx-i``, and ``newera-hsr``, respectively. For the reduced NewEra
+products, replace the underscore in ``newera_gaia``, ``newera_jwst``,
+or ``newera_lowres`` with a hyphen. Both spellings use the existing cache
+and record the canonical selector in ``model_grid`` and
+``meta["source_library"]``.

@@ -1,10 +1,12 @@
-PHOENIX
-=======
+.. _phoenix:
+
+PHOENIX-ACES
+============
 
 Product
 -------
 
-``model_grid="phoenix"`` uses the Göttingen
+``model_grid="phoenix-aces"`` uses the Göttingen
 **PHOENIX-ACES-AGSS-COND-2011-HiRes** synthetic spectra described by
 `Husser et al. (2013) <https://doi.org/10.1051/0004-6361/201219058>`_.
 The published library contains spherical stellar atmospheres and vacuum
@@ -29,7 +31,7 @@ The current selector declares:
 * [Fe/H] = -4.0, -3.0, -2.0, -1.5, -1.0, -0.5, 0.0, +0.5, +1.0.
 
 Some parameter combinations are missing, including some low-gravity models.
-The ``phoenix`` loader does not expose the upstream alpha-enhanced subgrids.
+The ``phoenix-aces`` loader does not expose the upstream alpha-enhanced subgrids.
 
 Access and cache behavior
 -------------------------
@@ -40,7 +42,7 @@ Access and cache behavior
 
    spectrum = Spectrum.from_grid(
        4000, 4.5, metallicity=0.0,
-       model_grid="phoenix",
+       model_grid="phoenix-aces",
        interpolate=False,
    )
 

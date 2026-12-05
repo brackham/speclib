@@ -1,10 +1,12 @@
-SPHINX
-======
+.. _sphinx:
+
+SPHINX I V4
+===========
 
 Product
 -------
 
-``model_grid="sphinx"`` reads **SPHINX I V4**, the cloud-free, low-resolution
+``model_grid="sphinx-i"`` reads **SPHINX I V4**, the cloud-free, low-resolution
 M-dwarf grid from `Zenodo record 11392341
 <https://doi.org/10.5281/zenodo.11392341>`_. The associated scientific paper is
 `Iyer et al. (2023) <https://doi.org/10.3847/1538-4357/acabc2>`_. The archive
@@ -49,7 +51,7 @@ Download and use
    download_sphinx_grid()
    spectrum = Spectrum.from_grid(
        3000, 4.5, metallicity=0.0,
-       model_grid="sphinx",
+       model_grid="sphinx-i",
        co_ratio=0.5,
        interpolate=False,
    )

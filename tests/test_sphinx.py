@@ -152,13 +152,13 @@ def test_sphinx_spectrum_and_grid_select_explicit_co_slice(tmp_path):
     utils.set_library_root(tmp_path)
     try:
         with pytest.raises(ValueError, match="co_ratio must be specified"):
-            Spectrum.from_grid(3000.0, 4.0, 0.0, model_grid="sphinx")
+            Spectrum.from_grid(3000.0, 4.0, 0.0, model_grid="sphinx-i")
 
         spectrum = Spectrum.from_grid(
             3000.0,
             4.0,
             0.0,
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.7,
             interpolate=False,
         )
@@ -169,7 +169,7 @@ def test_sphinx_spectrum_and_grid_select_explicit_co_slice(tmp_path):
             3000.0,
             4.0,
             0.0,
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.500004,
             interpolate=False,
         )
@@ -177,7 +177,7 @@ def test_sphinx_spectrum_and_grid_select_explicit_co_slice(tmp_path):
             3000.0,
             4.0,
             0.0,
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.5,
             interpolate=False,
         )
@@ -187,21 +187,21 @@ def test_sphinx_spectrum_and_grid_select_explicit_co_slice(tmp_path):
             (3000.0, 3000.0),
             (4.0, 4.5),
             (0.0, 0.0),
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.5,
         )
         grid_07 = SpectralGrid(
             (3000.0, 3000.0),
             (4.0, 4.5),
             (0.0, 0.0),
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.7,
         )
         canonical_grid = SpectralGrid(
             (3000.0, 3000.0),
             (4.0, 4.5),
             (0.0, 0.0),
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.500004,
         )
     finally:
@@ -224,19 +224,19 @@ def test_sphinx_irregular_axis_uses_true_flanking_models(tmp_path):
     utils.set_library_root(tmp_path)
     try:
         lower = Spectrum.from_grid(
-            3000.0, 4.0, 0.5, model_grid="sphinx", co_ratio=0.9
+            3000.0, 4.0, 0.5, model_grid="sphinx-i", co_ratio=0.9
         )
         upper = Spectrum.from_grid(
-            3000.0, 4.2, 0.5, model_grid="sphinx", co_ratio=0.9
+            3000.0, 4.2, 0.5, model_grid="sphinx-i", co_ratio=0.9
         )
         interpolated = Spectrum.from_grid(
-            3000.0, 4.19, 0.5, model_grid="sphinx", co_ratio=0.9
+            3000.0, 4.19, 0.5, model_grid="sphinx-i", co_ratio=0.9
         )
         grid = SpectralGrid(
             (3000.0, 3000.0),
             (4.0, 4.25),
             (0.5, 0.5),
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.9,
         )
     finally:
@@ -262,7 +262,7 @@ def test_sphinx_sparse_grid_interpolation_error(tmp_path):
             (3000.0, 3100.0),
             (4.0, 4.5),
             (0.0, 0.0),
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.5,
         )
     finally:
@@ -289,7 +289,7 @@ def test_binned_sphinx_grid_uses_only_actual_sparse_combinations(tmp_path):
             (0.0, 0.0),
             center,
             width,
-            model_grid="sphinx",
+            model_grid="sphinx-i",
             co_ratio=0.7,
         )
     finally:

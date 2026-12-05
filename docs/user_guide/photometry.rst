@@ -51,7 +51,7 @@ including SPHINX ``co_ratio`` and NewEra ``alpha``, are
 forwarded; ``SED.meta`` retains the model coordinates. See :doc:`model_libraries`.
 
 :class:`~speclib.SEDGrid` precomputes and trilinearly interpolates SEDs. It
-currently accepts PHOENIX only and always interpolates; it cannot select the
+currently accepts PHOENIX-ACES only and always interpolates; it cannot select the
 nearest model instead.
 Its metallicity bounds use ``metallicity_bds`` (native [Fe/H]). ``get_SED``
 uses ``metallicity`` or native ``feh``.

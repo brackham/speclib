@@ -15,7 +15,7 @@ def spectral_grid():
         teff_bds=(3000, 3000),
         logg_bds=(4.0, 4.5),
         metallicity_bds=(0.0, 0.0),
-        model_grid="sphinx",
+        model_grid="sphinx-i",
         co_ratio=0.5,
         wavelength=np.linspace(1.0, 2.0, 100) * u.micron,
     )
@@ -49,7 +49,7 @@ def test_binned_grid_get_spectrum_nearest_off_grid(spectral_grid):
         metallicity_bds=(0.0, 0.0),
         center=center,
         width=width,
-        model_grid="sphinx",
+        model_grid="sphinx-i",
         co_ratio=0.5,
         wavelength=spectral_grid.wavelength,
     )
@@ -95,7 +95,7 @@ class _DummyInterpolator:
 
 def test_newera_flux_shape_is_1d():
     grid = SpectralGrid.__new__(SpectralGrid)
-    grid.model_grid = "newera_jwst"
+    grid.model_grid = "newera-jwst"
     grid.interpolator = _DummyInterpolator(np.array([[1.0, 2.0, 3.0]]))
     grid.points = np.array([[1500.0, 4.5, 0.0]])
     grid.data = np.array([[1.0, 2.0, 3.0]])
@@ -129,18 +129,18 @@ def mock_newera_grid(monkeypatch):
         "grid_alphas": np.array([0.0]),
     }
 
-    monkeypatch.setitem(utils.GRID_POINTS, "newera_jwst", grid_points)
+    monkeypatch.setitem(utils.GRID_POINTS, "newera-jwst", grid_points)
 
     wavelength = np.array([980.0, 990.0, 1000.0])
 
-    def fake_load_wave(teff, logg, metallicity, alpha=0.0, grid_name="newera_jwst"):
-        assert grid_name == "newera_jwst"
+    def fake_load_wave(teff, logg, metallicity, alpha=0.0, grid_name="newera-jwst"):
+        assert grid_name == "newera-jwst"
         if teff not in teffs or logg not in loggs or metallicity not in metallicities:
             raise ValueError("No matching native spectrum")
         return wavelength.copy()
 
-    def fake_load_flux(teff, logg, metallicity, alpha=0.0, grid_name="newera_jwst"):
-        assert grid_name == "newera_jwst"
+    def fake_load_flux(teff, logg, metallicity, alpha=0.0, grid_name="newera-jwst"):
+        assert grid_name == "newera-jwst"
         base = float(teff)
         return np.array([base, base + 10.0, base + 20.0])
 
@@ -162,11 +162,11 @@ def mock_newera_grid(monkeypatch):
 
 
 def test_newera_spectrum_respects_interpolate_flag(mock_newera_grid):
-    lower = Spectrum.from_grid(2300.0, 5.0, 0.0, model_grid="newera_jwst", interpolate=False)
-    upper = Spectrum.from_grid(2400.0, 5.0, 0.0, model_grid="newera_jwst", interpolate=False)
+    lower = Spectrum.from_grid(2300.0, 5.0, 0.0, model_grid="newera-jwst", interpolate=False)
+    upper = Spectrum.from_grid(2400.0, 5.0, 0.0, model_grid="newera-jwst", interpolate=False)
 
-    nearest = Spectrum.from_grid(2350.0, 5.0, 0.0, model_grid="newera_jwst", interpolate=False)
-    interp = Spectrum.from_grid(2350.0, 5.0, 0.0, model_grid="newera_jwst", interpolate=True)
+    nearest = Spectrum.from_grid(2350.0, 5.0, 0.0, model_grid="newera-jwst", interpolate=False)
+    interp = Spectrum.from_grid(2350.0, 5.0, 0.0, model_grid="newera-jwst", interpolate=True)
 
     np.testing.assert_allclose(nearest.flux.value, lower.flux.value)
     np.testing.assert_allclose(interp.flux.value, 0.5 * (lower.flux.value + upper.flux.value))
@@ -182,7 +182,7 @@ def test_from_grid_preserves_positional_wavelength_argument(mock_newera_grid):
         0.0,
         0.0,
         wavelength,
-        model_grid="newera_jwst",
+        model_grid="newera-jwst",
     )
 
     np.testing.assert_allclose(
@@ -195,7 +195,7 @@ def test_newera_spectral_grid_respects_interpolate_flag(mock_newera_grid):
         teff_bds=(2300.0, 2400.0),
         logg_bds=(5.0, 5.0),
         metallicity_bds=(0.0, 0.0),
-        model_grid="newera_jwst",
+        model_grid="newera-jwst",
     )
 
     lower = grid.get_flux(2300.0, 5.0, 0.0, interpolate=False)
@@ -211,7 +211,7 @@ def test_newera_spectral_grid_respects_interpolate_flag(mock_newera_grid):
     assert not np.allclose(interp.value, nearest.value)
 
 
-@pytest.mark.parametrize("selector", ["newera_gaia", "newera_jwst", "newera_lowres"])
+@pytest.mark.parametrize("selector", ["newera-gaia", "newera-jwst", "newera-lowres"])
 @pytest.mark.parametrize("teff, logg, expected_temperature_flux", [
     (7030, 5.0, 7000**2 + 0.15 * (7200**2 - 7000**2)),
     (7170, 5.0, 7000**2 + 0.85 * (7200**2 - 7000**2)),
@@ -256,3 +256,15 @@ def test_from_grid_nonuniform_bounds(
         spectrum.flux.to_value(u.W / (u.m**2 * u.nm)),
         expected_temperature_flux + 100 * logg + np.arange(3),
     )
+
+
+@pytest.mark.parametrize("grid_class", (SpectralGrid, BinnedSpectralGrid))
+def test_grid_alias_warns_once_and_records_source(grid_class):
+    options = {}
+    if grid_class is BinnedSpectralGrid:
+        options = {"center": [1.5] * u.micron, "width": [0.2] * u.micron}
+    with pytest.warns(DeprecationWarning, match="'sphinx'.*'sphinx-i'") as caught:
+        grid = grid_class((3000, 3000), (4., 4.5), mh_bds=(0., 0.),
+                          model_grid="sphinx", co_ratio=0.5, **options)
+    assert len(caught) == 1
+    assert grid.model_grid == grid.meta["source_library"] == "sphinx-i"

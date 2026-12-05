@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Model selectors now identify the specific products: `phoenix-aces` (the
+  default), `sphinx-i` (SPHINX I V4), `newera-hsr`, `newera-gaia`,
+  `newera-jwst`, and `newera-lowres`. The former spellings `phoenix`,
+  `sphinx`, `newera`, `newera_gaia`, `newera_jwst`, and `newera_lowres`
+  emit a `DeprecationWarning`. Both spellings load the same cached spectra
+  and report the canonical selector in model provenance. (#106)
 - `Spectrum` accepts flux outside `valid_intervals` only if it is `NaN`.
   Convolution, `regularize()`, and repeated instrument matching reject spectra
   with such unsupported samples rather than spreading or inventing flux.

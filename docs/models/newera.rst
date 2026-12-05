@@ -48,18 +48,18 @@ no verified Gaussian FWHM or resolving power.
      - V3 archive size
      - Intended use
      - Choose it when
-   * - ``newera_gaia``
+   * - ``newera-gaia``
      - 300--1100 nm, 0.1 nm step (8001 samples)
      - 845.4 MB
      - Gaia DR4 spectral product
      - Your analysis is confined to the Gaia optical/near-IR range and you
        want the smallest archive.
-   * - ``newera_jwst``
+   * - ``newera-jwst``
      - 600--28500 nm, 0.2 nm step (139501 samples)
      - 12.1 GB
      - JWST wavelength range and sampling product
      - You require broad near- to mid-infrared coverage, including JWST bands.
-   * - ``newera_lowres``
+   * - ``newera-lowres``
      - 250--2500 nm, 0.01 nm step (225001 samples)
      - 18.2 GB
      - General reduced optical/near-IR spectra
@@ -73,14 +73,18 @@ and wavelength sampling.
 Cache and extraction
 --------------------
 
+Under the library root, ``newera-hsr`` uses the ``newera`` directory.
+The reduced products use ``newera_gaia``, ``newera_jwst``, and
+``newera_lowres`` for their archives and extracted files.
+
 .. code-block:: python
 
    from speclib import Spectrum, download_newera_grid
 
-   download_newera_grid("newera_gaia")  # cache tarball; do not extract all
+   download_newera_grid("newera-gaia")  # cache tarball; do not extract all
    spectrum = Spectrum.from_grid(
        4000, 4.5, metallicity=0.0,
-       model_grid="newera_gaia",
+       model_grid="newera-gaia",
        interpolate=False,
    )
 
@@ -111,7 +115,7 @@ Use ``extract="all"`` only when the extra storage and extraction time are
 intentional. ``overwrite=True`` clears that flavor's cache before fetching a
 fresh archive.
 
-The ``newera`` selector is different: it obtains individual high-sampling-rate
+The ``newera-hsr`` selector loads individual high-sampling-rate
 HDF5 models using the download links in ``list_of_available_NewEraV3_models.txt``
 from record 18108 (HSR records 16738 and 17670). Native availability also
 includes the explicit file catalog of the current

@@ -61,7 +61,7 @@ def spectrum():
 
 def make_grid(spectrum):
     grid = SpectralGrid.__new__(SpectralGrid)
-    grid.model_grid = 'phoenix'
+    grid.model_grid = 'phoenix-aces'
     grid.wavelength = spectrum.wavelength.copy()
     grid.unit = spectrum.flux.unit
     grid.points = np.array([[3000., 4., 0.], [3100., 4., 0.]])
@@ -449,7 +449,7 @@ def test_finite_flux_and_empty_grid(profile, spectrum):
 
 
 def test_sphinx_resolution_warning_and_interior_peak(profile, spectrum):
-    spectrum.model_grid = 'sphinx'
+    spectrum.model_grid = 'sphinx-i'
     with pytest.warns(UserWarning, match='low-resolution source'):
         spectrum.observed_by(profile)
     del spectrum.model_grid
