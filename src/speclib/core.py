@@ -1,4 +1,5 @@
 import copy
+from itertools import product
 import os
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from ._metallicity import (
     resolve_metallicity,
     reject_grid_metallicity_keywords,
 )
+from ._sphinx_ii import select_slice
 from .instruments import InstrumentProfile
 from ._coverage import (
     intervals_from_meta, interval_membership, clipped_intervals,
@@ -163,6 +165,26 @@ def _nearest_available_index(points, requested):
         axis=1,
     )
     return int(np.argmin(distances))
+
+
+def _bounded_models(points, teff_bds, logg_bds, metallicity_bds):
+    bounds = np.asarray([teff_bds, logg_bds, metallicity_bds])
+    coords = points[:, :3]
+    return coords[np.all((coords >= bounds[:, 0]) & (coords <= bounds[:, 1]), axis=1)]
+
+
+def _sphinx_ii_nodes(query, axes, points, interpolate):
+    """Select a native point or all distinct trilinear corners in this slice."""
+    if not np.all(np.isfinite(query)):
+        raise ValueError("SPHINX II coordinates must be finite")
+    for name, axis, value in zip(("Teff", "log g", "[M/H]"), axes, query):
+        if not axis[0] <= value <= axis[-1]:
+            raise ValueError(f"SPHINX II {name}={value} outside slice range [{axis[0]}, {axis[-1]}]")
+    if not interpolate:
+        nearest = tuple(points[_nearest_available_index(points, query)])
+        return nearest, [nearest]
+    bounds = (np.unique(_flanking_values(axis, value)) for axis, value in zip(axes, query))
+    return query, list(product(*bounds))
 
 
 def _mps_atlas_grid_slice(model_set):
@@ -1583,6 +1605,9 @@ class Spectrum(SpecutilsSpectrum):
         verbose=False,
         *,
         co_ratio=None,
+        cloud_model=None,
+        mixing_length=None,
+        cloud_opacity=None,
         feh=UNSET,
         mh=UNSET,
     ):
@@ -1612,8 +1637,18 @@ class Spectrum(SpecutilsSpectrum):
             slice and is not an interpolation dimension.
 
         co_ratio : float, optional
-            Carbon-to-oxygen ratio. Required when ``model_grid="sphinx-i"`` and
-            ignored by other model grids.
+            Elemental C/O number ratio, required for both SPHINX libraries.
+
+        cloud_model : str, optional
+            Required for SPHINX II. Select 'condensate' or 'gray'.
+
+        mixing_length : float, optional
+            Gray SPHINX II mixing length in pressure scale heights (0.5 or
+            1.0). Omit for the condensate product.
+
+        cloud_opacity : float, optional
+            Gray SPHINX II log10 opacity in cm²/g. Omit for condensates.
+            Available values depend on mixing length and C/O.
 
         wavelength : `~astropy.units.Quantity`, optional
             Wavelengths of the interpolated spectrum.
@@ -1652,6 +1687,9 @@ class Spectrum(SpecutilsSpectrum):
         # from the exact filenames in the extracted V4 archive.
         sphinx_combinations = None
         mps_atlas_combinations = None
+        if model_grid == "sphinx-ii" and alpha != 0.0:
+            raise ValueError("SPHINX II has no alpha-enhancement axis. Use mixing_length for convection.")
+        selection = select_slice(model_grid, co_ratio, cloud_model, mixing_length, cloud_opacity)
         if model_grid == "sphinx-i":
             self.grid_points, sphinx_combinations, co_ratio = _sphinx_grid_slice(
                 co_ratio
@@ -1670,11 +1708,12 @@ class Spectrum(SpecutilsSpectrum):
             _validate_mps_atlas_ranges(
                 teff, logg, metallicity, self.grid_points, mps_atlas_set
             )
-        else:
+        elif selection is None:
             self.grid_points = utils.GRID_POINTS[model_grid]
-        self.grid_teffs = self.grid_points["grid_teffs"]
-        self.grid_loggs = self.grid_points["grid_loggs"]
-        self.grid_metallicities = self.grid_points["grid_metallicities"]
+        if selection is None:
+            self.grid_teffs = self.grid_points["grid_teffs"]
+            self.grid_loggs = self.grid_points["grid_loggs"]
+            self.grid_metallicities = self.grid_points["grid_metallicities"]
 
         if model_grid == "phoenix-aces":
             lib_wave_unit = u.AA
@@ -2001,6 +2040,26 @@ class Spectrum(SpecutilsSpectrum):
                 fname = fname_str.format(teff, logg, metallicity)
                 wave_lib, flux = np.loadtxt(cache_dir / fname, unpack=True)
 
+        elif selection is not None:
+            lib_wave_unit = u.micron
+            lib_flux_unit = u.W / u.m**3
+            axes = tuple(selection.axes.values())
+            query, nodes = _sphinx_ii_nodes(
+                (teff, logg, metallicity), axes, selection.points, interpolate
+            )
+            teff, logg, metallicity = query
+            fluxes = {}
+            wave_lib = None
+            for tt, gg, mm in nodes:
+                wave, flux = selection.read((tt, gg, mm))
+                if wave_lib is None:
+                    wave_lib = wave
+                elif not np.array_equal(wave, wave_lib):
+                    raise ValueError("SPHINX II interpolation corners have different wavelength grids.")
+                fluxes.setdefault(tt, {}).setdefault(gg, {})[mm] = flux
+            if len(nodes) > 1:
+                flux = utils.trilinear_interpolate(fluxes, axes, query)
+
         elif model_grid == "sphinx-i":
             lib_wave_unit = u.micron
             lib_flux_unit = u.Unit("W/(m^2 * m)")
@@ -2176,6 +2235,14 @@ class Spectrum(SpecutilsSpectrum):
                     metallicity if selected_metallicity is None else selected_metallicity
                 ),
                 metallicity_type=METALLICITY_TYPES[model_grid],
+            )
+        if selection is not None:
+            spec.grid_points = {key: axis.copy() for key, axis in selection.axes.items()}
+            spec.grid_teffs = spec.grid_points["grid_teffs"]
+            spec.grid_loggs = spec.grid_points["grid_loggs"]
+            spec.grid_metallicities = spec.grid_points["grid_metallicities"]
+            spec.meta.update(
+                selection.meta, source_files=tuple(selection.members[node] for node in nodes)
             )
         if model_grid.startswith("newera-"):
             spec.meta["alpha"] = float(alpha)
@@ -3177,6 +3244,9 @@ class SpectralGrid(MetallicityGridMetadata):
         co_ratio=None,
         *,
         mh_bds=UNSET,
+        cloud_model=None,
+        mixing_length=None,
+        cloud_opacity=None,
         **kwargs,
     ):
         """
@@ -3208,8 +3278,10 @@ class SpectralGrid(MetallicityGridMetadata):
             Model-library selector (default: ``"phoenix-aces"``).
 
         co_ratio : float, optional
-            Fixed carbon-to-oxygen ratio for a SPHINX grid instance. Required
-            for ``model_grid="sphinx-i"`` and ignored for other grids.
+            Fixed elemental C/O number ratio, required for both SPHINX libraries.
+
+        cloud_model, mixing_length, cloud_opacity : optional
+            Fixed SPHINX II selections as in :meth:`Spectrum.from_grid`.
         """
         reject_grid_metallicity_keywords(kwargs)
         self.model_grid = utils._normalize_model_grid(model_grid, validate=True)
@@ -3231,12 +3303,16 @@ class SpectralGrid(MetallicityGridMetadata):
             _validate_resolving_power(spectral_resolving_power)
 
         self.co_ratio = co_ratio
-        mps_atlas_combinations = None
+        sparse_combinations = None
         self.model_set = utils.MPS_ATLAS_SELECTORS.get(self.model_grid)
-        if self.model_grid == "sphinx-i":
+        self._sphinx_ii = select_slice(self.model_grid, co_ratio, cloud_model, mixing_length, cloud_opacity)
+        if self._sphinx_ii is not None:
+            self.grid_points = {key: axis.copy() for key, axis in self._sphinx_ii.axes.items()}
+            sparse_combinations = self._sphinx_ii.points
+        elif self.model_grid == "sphinx-i":
             self.grid_points, _, self.co_ratio = _sphinx_grid_slice(co_ratio)
         elif self.model_set is not None:
-            self.grid_points, mps_atlas_combinations = _mps_atlas_grid_slice(
+            self.grid_points, sparse_combinations = _mps_atlas_grid_slice(
                 self.model_set
             )
         else:
@@ -3273,18 +3349,15 @@ class SpectralGrid(MetallicityGridMetadata):
         data = []
         spec = None
         spectrum_kwargs = dict(kwargs)
-        if self.model_grid == "sphinx-i":
+        if self._sphinx_ii is not None:
+            spectrum_kwargs.update(self._sphinx_ii.parameters)
+            self.meta.update(self._sphinx_ii.meta)
+        elif self.model_grid == "sphinx-i":
             spectrum_kwargs["co_ratio"] = self.co_ratio
-        if mps_atlas_combinations is not None:
-            within_bounds = (
-                (mps_atlas_combinations[:, 0] >= self.teff_bds[0])
-                & (mps_atlas_combinations[:, 0] <= self.teff_bds[1])
-                & (mps_atlas_combinations[:, 1] >= self.logg_bds[0])
-                & (mps_atlas_combinations[:, 1] <= self.logg_bds[1])
-                & (mps_atlas_combinations[:, 2] >= self.metallicity_bds[0])
-                & (mps_atlas_combinations[:, 2] <= self.metallicity_bds[1])
+        if sparse_combinations is not None:
+            parameter_combinations = _bounded_models(
+                sparse_combinations, self.teff_bds, self.logg_bds, self.metallicity_bds
             )
-            parameter_combinations = mps_atlas_combinations[within_bounds, :3]
         else:
             parameter_combinations = np.array(
                 [
@@ -3295,6 +3368,8 @@ class SpectralGrid(MetallicityGridMetadata):
                 ]
             )
 
+        if self._sphinx_ii is not None and not parameter_combinations.size:
+            raise ValueError("No native SPHINX II models within the requested bounds and physical slice.")
         for teff, logg, metallicity in parameter_combinations:
             fluxes.setdefault(teff, {}).setdefault(logg, {})
             try:
@@ -3306,7 +3381,7 @@ class SpectralGrid(MetallicityGridMetadata):
                     **spectrum_kwargs,
                 )
             except (ValueError, FileNotFoundError) as exc:
-                if self.model_set is not None or (
+                if self._sphinx_ii is not None or self.model_set is not None or (
                     isinstance(exc, FileNotFoundError)
                     and not self.model_grid.startswith("newera-")
                 ):
@@ -3333,6 +3408,8 @@ class SpectralGrid(MetallicityGridMetadata):
 
         if points:
             self.points = np.array(points)
+            if self._sphinx_ii is not None:
+                self.meta["source_files"] = tuple(self._sphinx_ii.members[tuple(p)] for p in points)
             self.data = np.vstack(data)
             self.interpolator = NearestNDInterpolator(self.points, self.data)
         else:
@@ -3623,6 +3700,7 @@ class SpectralGrid(MetallicityGridMetadata):
             "newera-jwst",
             "newera-lowres",
             "sphinx-i",
+            "sphinx-ii",
             "mps-atlas-set1",
             "mps-atlas-set2",
         ]:
@@ -3632,6 +3710,7 @@ class SpectralGrid(MetallicityGridMetadata):
             if not interpolate:
                 if self.model_grid in {
                     "sphinx-i",
+                    "sphinx-ii",
                     "mps-atlas-set1",
                     "mps-atlas-set2",
                 }:
@@ -3649,6 +3728,8 @@ class SpectralGrid(MetallicityGridMetadata):
                         (teff, logg, metallicity),
                     )
                 except KeyError:
+                    if self.model_grid == "sphinx-ii":
+                        raise ValueError("Selected SPHINX II slice lacks a required native corner model.") from None
                     if self.model_grid == "sphinx-i":
                         raise ValueError(
                             "Cannot interpolate this SPHINX point because the "
@@ -3714,9 +3795,17 @@ class SpectralGrid(MetallicityGridMetadata):
         flux = self.get_flux(
             teff, logg, metallicity, interpolate=interpolate, feh=feh, mh=mh
         )
+        metadata = copy.deepcopy(getattr(self, "meta", {}))
+        if self.model_grid == "sphinx-ii":
+            value = resolve_metallicity(metallicity, self.model_grid, feh=feh, mh=mh)
+            query, nodes = _sphinx_ii_nodes(
+                (teff, logg, value), (self.teffs, self.loggs, self.metallicities),
+                self.points, interpolate,
+            )
+            metadata.update(teff=query[0], logg=query[1], metallicity=query[2],
+                            source_files=tuple(self._sphinx_ii.members[node] for node in nodes))
         return Spectrum(
-            spectral_axis=self.wavelength.copy(), flux=flux.copy(),
-            meta=copy.deepcopy(getattr(self, "meta", {})),
+            spectral_axis=self.wavelength.copy(), flux=flux.copy(), meta=metadata,
         )
 
 
@@ -3760,7 +3849,8 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
 
     def __init__(
         self, teff_bds, logg_bds, metallicity_bds=UNSET, center=None, width=None,
-        model_grid="phoenix-aces", *, mh_bds=UNSET, **kwargs
+        model_grid="phoenix-aces", *, mh_bds=UNSET, co_ratio=None,
+        cloud_model=None, mixing_length=None, cloud_opacity=None, **kwargs
     ):
         """
         Parameters
@@ -3787,6 +3877,9 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         model_grid : str, optional
             Accepted model selector. Support and cache requirements vary by
             model family.
+
+        co_ratio, cloud_model, mixing_length, cloud_opacity : optional
+            Fixed SPHINX selections as in :meth:`Spectrum.from_grid`.
         """
         reject_grid_metallicity_keywords(kwargs)
         self.model_grid = utils._normalize_model_grid(model_grid, validate=True)
@@ -3798,48 +3891,36 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
             raise TypeError("center and width are required")
         self.model_set = utils.MPS_ATLAS_SELECTORS.get(self.model_grid)
 
-        # Define grid points
-        sphinx_combinations = None
-        mps_atlas_combinations = None
-        if self.model_grid == "sphinx-i":
-            co_ratio = kwargs.get("co_ratio")
-            (
-                self.grid_points,
-                sphinx_combinations,
-                self.co_ratio,
-            ) = _sphinx_grid_slice(co_ratio)
+        selection = select_slice(self.model_grid, co_ratio, cloud_model, mixing_length, cloud_opacity)
+        sparse_combinations = None
+        if selection is not None:
+            self.grid_points = {key: axis.copy() for key, axis in selection.axes.items()}
+            sparse_combinations = selection.points
+            kwargs.update(selection.parameters)
+        elif self.model_grid == "sphinx-i":
+            self.grid_points, sparse_combinations, self.co_ratio = _sphinx_grid_slice(co_ratio)
             kwargs["co_ratio"] = self.co_ratio
         elif self.model_set is not None:
-            self.grid_points, mps_atlas_combinations = _mps_atlas_grid_slice(
-                self.model_set
-            )
+            self.grid_points, sparse_combinations = _mps_atlas_grid_slice(self.model_set)
         else:
             self.grid_points = utils.GRID_POINTS[self.model_grid]
         self.grid_teffs = self.grid_points["grid_teffs"]
         self.grid_loggs = self.grid_points["grid_loggs"]
         self.grid_metallicities = self.grid_points["grid_metallicities"]
 
-        # Then ensure that the bounds given are valid.
-        teff_bds = np.array(teff_bds)
-        teff_bds = (
-            self.grid_teffs[self.grid_teffs <= teff_bds.min()].max(),
-            self.grid_teffs[self.grid_teffs >= teff_bds.max()].min(),
-        )
-        self.teff_bds = teff_bds
+        def align_bounds(bounds, axis, name):
+            values = np.asarray(bounds)
+            if selection is not None and (
+                values.shape != (2,) or not axis.min() <= values[0] <= values[1] <= axis.max()
+            ):
+                raise ValueError(f"{name} must be ordered bounds within [{axis.min()}, {axis.max()}].")
+            return axis[axis <= values.min()].max(), axis[axis >= values.max()].min()
 
-        logg_bds = np.array(logg_bds)
-        logg_bds = (
-            self.grid_loggs[self.grid_loggs <= logg_bds.min()].max(),
-            self.grid_loggs[self.grid_loggs >= logg_bds.max()].min(),
+        self.teff_bds = align_bounds(teff_bds, self.grid_teffs, "teff_bds")
+        self.logg_bds = align_bounds(logg_bds, self.grid_loggs, "logg_bds")
+        self.metallicity_bds = align_bounds(
+            metallicity_bds, self.grid_metallicities, "metallicity_bds"
         )
-        self.logg_bds = logg_bds
-
-        metallicity_bds = np.array(metallicity_bds)
-        metallicity_bds = (
-            self.grid_metallicities[self.grid_metallicities <= metallicity_bds.min()].max(),
-            self.grid_metallicities[self.grid_metallicities >= metallicity_bds.max()].min(),
-        )
-        self.metallicity_bds = metallicity_bds
 
         # Define the values covered in the grid
         subset = np.logical_and(
@@ -3865,21 +3946,16 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         self.upper = center + width / 2.0
 
         fluxes = {teff: {logg: {} for logg in self.loggs} for teff in self.teffs}
-        sparse_combinations = (
-            sphinx_combinations
-            if self.model_grid == "sphinx-i"
-            else mps_atlas_combinations
-        )
         if sparse_combinations is not None:
-            within_bounds = (
-                (sparse_combinations[:, 0] >= self.teff_bds[0])
-                & (sparse_combinations[:, 0] <= self.teff_bds[1])
-                & (sparse_combinations[:, 1] >= self.logg_bds[0])
-                & (sparse_combinations[:, 1] <= self.logg_bds[1])
-                & (sparse_combinations[:, 2] >= self.metallicity_bds[0])
-                & (sparse_combinations[:, 2] <= self.metallicity_bds[1])
+            self.points = _bounded_models(
+                sparse_combinations, self.teff_bds, self.logg_bds, self.metallicity_bds
             )
-            self.points = sparse_combinations[within_bounds, :3]
+            if selection is not None:
+                if not self.points.size:
+                    raise ValueError("No native SPHINX II models within the requested bounds and physical slice.")
+                self.meta.update(selection.meta, source_files=tuple(
+                    selection.members[tuple(point)] for point in self.points
+                ))
             for teff, logg, metallicity in self.points:
                 bs = Spectrum.from_grid(
                     teff, logg, metallicity, model_grid=self.model_grid, **kwargs
@@ -3951,7 +4027,7 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
                     message += f"\tInput {p}: {i}. Valid range: {r}\n"
             raise ValueError(message)
 
-        if self.model_grid == "sphinx-i" or self.model_set is not None:
+        if self.model_grid in ("sphinx-i", "sphinx-ii") or self.model_set is not None:
             if not self.points.size:
                 raise ValueError("BinnedSpectralGrid contains no spectra")
             if not interpolate:
@@ -3975,6 +4051,8 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
                         "point because the selected set lacks a required corner "
                         "model."
                     ) from None
+                if self.model_grid == "sphinx-ii":
+                    raise ValueError("Selected SPHINX II slice lacks a required native corner model.") from None
                 raise ValueError(
                     "Cannot interpolate this SPHINX point because the selected "
                     "C/O slice lacks a required corner model."

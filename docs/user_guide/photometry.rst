@@ -47,7 +47,7 @@ SEDs and magnitude conversion
 :class:`~speclib.SED` applies a sequence of filters to a supplied spectrum and
 stores effective wavelength, bandwidth, and flux arrays. ``SED.from_grid``
 first loads one model with :meth:`speclib.Spectrum.from_grid`. Loader keywords,
-including SPHINX ``co_ratio`` and NewEra ``alpha``, are
+including the :doc:`SPHINX II atmosphere selection <../models/sphinx_ii>` and NewEra ``alpha``, are
 forwarded; ``SED.meta`` retains the model coordinates. See :doc:`model_libraries`.
 
 :class:`~speclib.SEDGrid` precomputes and trilinearly interpolates SEDs. It

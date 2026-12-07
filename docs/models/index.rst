@@ -14,6 +14,7 @@ before selecting a product or ``model_grid`` value.
    kostogryz2026
    smitha2025
    sphinx
+   sphinx_ii
    newera
 
 Quick selection
@@ -32,6 +33,8 @@ Quick selection
   interpolated or exposed through ``SpectralGrid``.
 * Use :doc:`sphinx` for the low-resolution M-dwarf grid with an explicit C/O
   dimension and a comparatively small single archive.
+* Use :doc:`sphinx_ii` for mid-to-late M dwarfs with physical condensates
+  or gray clouds at two convective mixing lengths.
 * Use :doc:`newera` for PHOENIX/1D NewEra V3. Choose ``newera-hsr`` for
   individual high-sampling-rate spectra, or select ``newera-gaia``,
   ``newera-jwst``, or ``newera-lowres`` by wavelength coverage and sampling.

@@ -17,7 +17,8 @@ Load a parameter range once for repeated interpolation:
    spectrum = grid.get_spectrum(3100, 4.5, metallicity=0.0)
    flux = grid.get_flux(3100, 4.5, metallicity=0.0)
 
-Download SPHINX first with :func:`~speclib.download_sphinx_grid`.
+Download SPHINX I first with :func:`~speclib.download_sphinx_grid`.
+:doc:`../models/sphinx_ii` loads one cloud and convection selection on demand.
 A grid holds all selected models in memory on one wavelength axis.
 Passing ``wavelength=`` resamples each model during loading.
 

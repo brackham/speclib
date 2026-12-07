@@ -34,7 +34,7 @@ Alpha enhancement and solar abundance mixtures can also differ between libraries
    * - NewEra (``newera-hsr``, ``newera-gaia``, ``newera-jwst``, ``newera-lowres``)
      - [M/H]
      - ``"mh"``
-   * - SPHINX I V4 (``sphinx-i``)
+   * - SPHINX I V4 (``sphinx-i``) and SPHINX II V3 (``sphinx-ii``)
      - [M/H]; filename label ``logZ``
      - ``"mh"``
    * - MPS-ATLAS (``mps-atlas``, ``mps-atlas-set1``, ``mps-atlas-set2``)
@@ -80,6 +80,10 @@ or the requested coordinate for interpolation. Grid objects expose
 ``metallicity_type``; ``meta["metallicities"]`` records the loaded axis values.
 SEDs inherit the spectrum metadata; SEDGrid supports PHOENIX-ACES only.
 Smitha products have neither metallicity metadata field.
+
+For :doc:`../models/sphinx_ii`, choose a C/O ratio and cloud model. Gray
+clouds also require an explicit mixing length and logarithmic opacity.
+The library page shows how to inspect available combinations.
 
 Select a Smitha et al. surface component by stellar type and component:
 
