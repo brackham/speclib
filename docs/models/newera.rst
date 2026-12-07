@@ -91,6 +91,7 @@ The reduced products use ``newera_gaia``, ``newera_jwst``, and
 Each flavor is cached in its own directory. By default
 :func:`~speclib.download_newera_grid` retains the tarball without extraction.
 The loader extracts the requested metallicity/alpha text member on demand.
+It stores the text file beside the tarball for reuse.
 For every NewEra selector, ``metallicity`` is native [M/H] and ``mh`` is a
 native alias. No [Fe/H]-to-[M/H] conversion is performed. Returned spectra
 record ``meta["metallicity"]`` and ``meta["metallicity_type"] = "mh"``.
@@ -112,8 +113,10 @@ The HSR filter helper uses ``metallicity_range``:
 ``download_newera_grid`` downloads a whole reduced archive and does not
 filter parameter ranges.
 Use ``extract="all"`` only when the extra storage and extraction time are
-intentional. ``overwrite=True`` clears that flavor's cache before fetching a
-fresh archive.
+intentional. Bulk extraction preserves the archive's directory structure.
+Extraction raises ``ValueError`` for selected members with unsafe paths,
+links, or special file types. ``overwrite=True`` clears that flavor's cache
+before fetching a fresh archive.
 
 The ``newera-hsr`` selector loads individual high-sampling-rate
 HDF5 models using the download links in ``list_of_available_NewEraV3_models.txt``
