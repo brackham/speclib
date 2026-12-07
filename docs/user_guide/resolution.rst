@@ -98,8 +98,30 @@ constant resolving power, this criterion is evaluated in log wavelength and
 is locally equivalent to two samples across :math:`\lambda/R`.
 Undersampled requests raise ``ValueError``.
 
-Very fine input sampling or broad wavelength ranges can require large temporary
-grids. Requests exceeding the work or memory limits raise ``ValueError``.
+For variable resolving power, the adaptive grid normally uses 80 cells per
+local FWHM. In tests at this density with 3500--5800 K PHOENIX spectra, the
+largest error against direct convolution of the same input samples was 9 ppm
+of local flux. The near-infrared windows had central resolving powers of
+31--2665 and approximately two detector bins per resolution element.
+At S/N 1000 this was below 1% of the per-bin uncertainty. Sharp changes in
+:math:`R`, undersampled input lines and finite boundaries can give larger
+errors. In the same tests, reducing the source sampling before convolution
+changed some bins by up to 220 ppm. Retain well-resolved input lines for
+precision fits.
+
+For deep optical Mg b lines at :math:`R\simeq46{,}000` with only 11 native
+samples per FWHM, the peak convolution error reached 103 ppm against the same
+sampled reference. Integrating those sampled outputs into detector bins gave
+errors up to 0.37% against exact Gaussian bin integrals. At high dispersion,
+check convergence of the detector-bin flux as well as the native line profile.
+
+If a plan needs too much work or memory, speclib tries 40 and then 20 cells
+per FWHM. A warning gives the selected density. For precision fitting, a
+narrower wavelength window with real source coverage on both sides can allow
+the finer grid. Plans exceeding the limits at every density raise
+``ValueError``. The
+`validation report <https://github.com/brackham/speclib/blob/main/development/convolution-accuracy.md>`_
+gives the line-shape, detector-bin and stellar-fit results at each density.
 
 Edges, flux, and ancillary state
 --------------------------------
