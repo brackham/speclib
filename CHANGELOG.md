@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   156 to 9 ppm of local flux in the tested near-infrared windows. Large plans
   warn when the existing resource limits require 40 or 20 cells per FWHM. (#94)
 
+### Fixed
+
+- NewEra extraction rejects unsafe paths, symbolic and hard links, and special
+  files. On-demand loading caches nested spectra alongside the archive, and
+  extraction no longer emits Python's tar filter deprecation warning. (#104)
+
 [0.1.0b16] - 2026-12-07
 
 ### Changed

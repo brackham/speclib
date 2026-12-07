@@ -2081,7 +2081,7 @@ def download_newera_grid(
     extract : bool or {"missing", "all"}, optional
         Controls extraction behavior. ``False`` (default) keeps the tarball cached
         without unpacking. ``True`` or ``"missing"`` extracts only missing ``.txt``
-        members. ``"all"`` extracts every member in the archive.
+        members. ``"all"`` extracts regular files and directories.
     overwrite : bool, optional
         If True, remove any existing files in the cache directory and re-download the
         tarball. Default is False.
@@ -2092,6 +2092,11 @@ def download_newera_grid(
     -------
     Path
         Path to the cached directory (e.g., ~/.speclib/libraries/newera_jwst).
+
+    Raises
+    ------
+    ValueError
+        A member selected for extraction has an unsafe path or file type.
 
     Note
     ----
@@ -2152,11 +2157,53 @@ def download_newera_grid(
     return cache_dir
 
 
+def _newera_tar_target(
+    member: tarfile.TarInfo, extract_dir: Path, *, basename_only: bool = False
+) -> Path:
+    """Validate a member and resolve its destination within the cache."""
+    name = PurePosixPath(member.name)
+    if (
+        name.is_absolute()
+        or ".." in name.parts
+        or "\\" in member.name
+        or ":" in member.name
+    ):
+        raise ValueError(f"Unsafe path in NewEra archive: {member.name!r}")
+    regular_file = member.isfile() and bool(name.parts)
+    directory = member.isdir() and not basename_only
+    if not (regular_file or directory):
+        raise ValueError(f"Unsupported member type in NewEra archive: {member.name!r}")
+
+    target = extract_dir.joinpath(*(name.parts[-1:] if basename_only else name.parts))
+    if not target.resolve().is_relative_to(extract_dir.resolve()):
+        raise ValueError(f"Unsafe path in NewEra archive: {member.name!r}")
+    return target
+
+
+def _write_newera_tar_member(
+    tar: tarfile.TarFile, member: tarfile.TarInfo, target: Path
+) -> None:
+    """Write a validated directory or atomically publish a regular file."""
+    print(f"📦 Extracting: {member.name}")
+    if member.isdir():
+        target.mkdir(parents=True, exist_ok=True)
+        return
+
+    # Copy only the contents. Publish after a complete read so a failed or
+    # concurrent extraction never leaves a partial spectrum in the cache.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temporary_dir:
+        staged = Path(temporary_dir) / "member"
+        with tar.extractfile(member) as source, staged.open("wb") as destination:
+            shutil.copyfileobj(source, destination)
+        staged.replace(target)
+
+
 def extract_member_from_tar(
     tar_path: Path, member_name: str, extract_dir: Path
 ) -> Path:
     """
-    Extract a single tar member into extract_dir.
+    Extract one regular file by basename into the cache directory.
 
     Parameters
     ----------
@@ -2167,14 +2214,13 @@ def extract_member_from_tar(
     extract_dir : Path
         Directory to extract into.
     """
-    extract_dir.mkdir(parents=True, exist_ok=True)
     with tarfile.open(tar_path, "r:*") as tar:
         try:
             member = tar.getmember(member_name)
         except KeyError:
             cached = _NEWERA_TAR_MEMBER_CACHE.get(tar_path)
             if cached is None:
-                cached = {Path(name).name: name for name in tar.getnames()}
+                cached = {PurePosixPath(name).name: name for name in tar.getnames()}
                 _NEWERA_TAR_MEMBER_CACHE[tar_path] = cached
             full_name = cached.get(member_name)
             if full_name is None:
@@ -2183,9 +2229,9 @@ def extract_member_from_tar(
                 )
             member = tar.getmember(full_name)
 
-        print(f"📦 Extracting: {member.name}")
-        tar.extract(member, path=extract_dir)
-        return extract_dir / Path(member.name).name
+        target = _newera_tar_target(member, extract_dir, basename_only=True)
+        _write_newera_tar_member(tar, member, target)
+        return target
 
 
 def extract_missing_txt_files(tar_path: Path, extract_dir: Path) -> None:
@@ -2202,10 +2248,9 @@ def extract_missing_txt_files(tar_path: Path, extract_dir: Path) -> None:
     with tarfile.open(tar_path, "r:*") as tar:
         for member in tar.getmembers():
             if member.name.endswith(".txt"):
-                target_file = extract_dir / Path(member.name).name
-                if not target_file.exists():
-                    print(f"📦 Extracting: {member.name}")
-                    tar.extract(member, path=extract_dir)
+                target = _newera_tar_target(member, extract_dir)
+                if not (extract_dir / target.name).exists() and not target.exists():
+                    _write_newera_tar_member(tar, member, target)
 
 
 def extract_all_members(tar_path: Path, extract_dir: Path) -> None:
@@ -2221,8 +2266,8 @@ def extract_all_members(tar_path: Path, extract_dir: Path) -> None:
     """
     with tarfile.open(tar_path, "r:*") as tar:
         for member in tar.getmembers():
-            print(f"📦 Extracting: {member.name}")
-            tar.extract(member, path=extract_dir)
+            target = _newera_tar_target(member, extract_dir)
+            _write_newera_tar_member(tar, member, target)
 
 
 def _ensure_newera_txt_file(

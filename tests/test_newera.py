@@ -17,6 +17,12 @@ from speclib import Spectrum, SpectralGrid, BinnedSpectralGrid, utils
 REDUCED = ("newera-gaia", "newera-jwst", "newera-lowres")
 
 
+def _add_tar_file(archive, name, content):
+    member = tarfile.TarInfo(name)
+    member.size = len(content)
+    archive.addfile(member, io.BytesIO(content))
+
+
 @pytest.fixture(params=REDUCED)
 def reduced_cube(request, monkeypatch, tmp_path):
     """An initially uncached archive with affine spectra and real text headers."""
@@ -44,9 +50,7 @@ def reduced_cube(request, monkeypatch, tmp_path):
         target = Path(path) / fname
         with tarfile.open(target, "w:gz") as archive:
             for name, content in members.items():
-                member = tarfile.TarInfo(name)
-                member.size = len(content)
-                archive.addfile(member, io.BytesIO(content))
+                _add_tar_file(archive, name, content)
         return str(target)
 
     original_extract = utils.extract_member_from_tar
@@ -141,6 +145,99 @@ def test_download_reuses_historical_archive(tmp_path, monkeypatch, selector):
     assert utils.download_newera_grid(selector, library_root=tmp_path) == directory
     with pytest.warns(DeprecationWarning, match=f"'{old}'.*'{selector}'"):
         assert utils.download_newera_grid(old, library_root=tmp_path) == directory
+
+
+@pytest.mark.filterwarnings("error:Python 3.14 will.*filter extracted tar archives:DeprecationWarning")
+def test_reduced_nested_member_is_extracted_once(reduced_cube, tmp_path):
+    selector, members, downloads, extractions = reduced_cube
+    name = next(name for name in members if name.endswith(".Z-0.0.txt"))
+    members[f"./spectra/{name}"] = members.pop(name)
+
+    spectrum = Spectrum.from_grid(3500, 4.0, 0.0, model_grid=selector)
+    cache = tmp_path / selector.replace("-", "_")
+    assert {path.name for path in cache.rglob("*.txt")} == {name}
+    assert (cache / name).read_bytes() == members[f"./spectra/{name}"]
+    assert extractions == [name]
+
+    cached = Spectrum.from_grid(3500, 4.0, 0.0, model_grid=selector)
+    np.testing.assert_array_equal(cached.flux, spectrum.flux)
+    assert len(downloads) == 1 and extractions == [name]
+
+
+@pytest.mark.parametrize("mode", ("missing", "all"))
+@pytest.mark.filterwarnings("error:Python 3.14 will.*filter extracted tar archives:DeprecationWarning")
+def test_download_bulk_extraction_preserves_nested_paths(tmp_path, mode):
+    selector = "newera-gaia"
+    cache = tmp_path / "newera_gaia"
+    cache.mkdir()
+    with tarfile.open(cache / utils.NEWERA_TARBALLS[selector], "w:gz") as archive:
+        directory = tarfile.TarInfo("./spectra/")
+        directory.type = tarfile.DIRTYPE
+        archive.addfile(directory)
+        _add_tar_file(archive, "./spectra/keep.txt", b"archive content")
+        _add_tar_file(archive, "./spectra/model.txt", b"spectrum")
+        _add_tar_file(archive, "./spectra/README", b"documentation")
+
+    nested = cache / "spectra"
+    nested.mkdir()
+    (nested / "keep.txt").write_bytes(b"cached content")
+    assert utils.download_newera_grid(selector, extract=mode, library_root=tmp_path) == cache
+    assert (nested / "model.txt").read_bytes() == b"spectrum"
+    assert not (cache / "model.txt").exists()
+    assert (nested / "README").exists() == (mode == "all")
+    expected = b"cached content" if mode == "missing" else b"archive content"
+    assert (nested / "keep.txt").read_bytes() == expected
+
+
+@pytest.mark.parametrize("mode", ("lazy", "missing", "all"))
+@pytest.mark.parametrize("entry", ("parent", "absolute", "symlink", "hardlink", "fifo"))
+def test_newera_rejects_unsafe_tar_members(tmp_path, mode, entry):
+    cache = tmp_path / "newera_gaia"
+    cache.mkdir()
+    outside = tmp_path / "model.txt"
+    member = tarfile.TarInfo("model.txt")
+    if entry == "parent":
+        member.name = "../model.txt"
+    elif entry == "absolute":
+        member.name = outside.as_posix()
+    else:
+        member.type = {
+            "symlink": tarfile.SYMTYPE,
+            "hardlink": tarfile.LNKTYPE,
+            "fifo": tarfile.FIFOTYPE,
+        }[entry]
+        member.linkname = "reference.txt"
+
+    tar_path = cache / utils.NEWERA_TARBALLS["newera-gaia"]
+    with tarfile.open(tar_path, "w:gz") as archive:
+        archive.addfile(member)
+
+    reason = "Unsafe path" if entry in {"parent", "absolute"} else "Unsupported member type"
+    with pytest.raises(ValueError, match=reason):
+        if mode == "lazy":
+            utils.extract_member_from_tar(tar_path, "model.txt", cache)
+        else:
+            utils.download_newera_grid("newera-gaia", extract=mode, library_root=tmp_path)
+    assert set(cache.iterdir()) == {tar_path}
+    assert not outside.exists()
+
+
+def test_newera_rejects_destination_outside_cache(tmp_path):
+    cache = tmp_path / "newera_gaia"
+    cache.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    try:
+        (cache / "spectra").symlink_to(outside, target_is_directory=True)
+    except (NotImplementedError, OSError):
+        pytest.skip("Directory symlinks are unavailable")
+    tar_path = cache / utils.NEWERA_TARBALLS["newera-gaia"]
+    with tarfile.open(tar_path, "w:gz") as archive:
+        _add_tar_file(archive, "spectra/model.txt", b"spectrum")
+
+    with pytest.raises(ValueError, match="Unsafe path"):
+        utils.download_newera_grid("newera-gaia", extract="all", library_root=tmp_path)
+    assert not list(outside.iterdir())
 
 
 def test_reduced_nearest_lookup_unchanged(reduced_cube):
@@ -305,8 +402,11 @@ def test_reduced_metadata_stops_when_native_selection_is_known(
     streams = []
     original_open = Path.open
 
-    def open_metadata(path, *args, **kwargs):
-        stream = _CountingTextFile(original_open(path, *args, **kwargs))
+    def open_metadata(path, mode="r", *args, **kwargs):
+        stream = original_open(path, mode, *args, **kwargs)
+        if mode != "r":
+            return stream
+        stream = _CountingTextFile(stream)
         streams.append(stream)
         return stream
 
