@@ -42,7 +42,7 @@ __all__ = [
 
 _FWHM_TO_SIGMA = 1.0 / (2.0 * np.sqrt(2.0 * np.log(2.0)))
 _SAMPLES_PER_FWHM = 10
-_VARIABLE_SAMPLES_PER_FWHM = 20
+_VARIABLE_GRID_DENSITIES = (80, 40, 20)  # Adaptive cells per local FWHM.
 _MIN_SAMPLES_PER_FWHM = 2
 # Limit the estimated peak working set for temporary coordinate/flux arrays.
 # Eight float64-sized arrays per temporary point is deliberately conservative.
@@ -559,83 +559,58 @@ def _build_variable_resolving_power_plan(
         * (1.0 / metric_fwhm[:-1] + 1.0 / metric_fwhm[1:])
         * np.diff(metric_coordinate)
     )
-    interval_count_float = (
-        _VARIABLE_SAMPLES_PER_FWHM * resolution_coordinate[-1]
-    )
-    maximum_temporary_points = (
-        _MAX_TEMPORARY_WORKING_BYTES
-        // _ESTIMATED_BYTES_PER_TEMPORARY_POINT
-    )
-    if (
-        not np.isfinite(interval_count_float)
-        or interval_count_float + 1 > maximum_temporary_points
-    ):
-        estimated_mib = (
-            (interval_count_float + 1)
+    sigma = 2.0 * np.arcsinh(0.5 / resolving_power_at_samples) * _FWHM_TO_SIGMA
+    support = _VARIABLE_KERNEL_RADIUS_SIGMA * sigma
+    # The adaptive edges are uniform in resolution_coordinate. Count the
+    # intersected cells there, before allocating a potentially very large grid.
+    left = np.interp(coordinate - support, metric_coordinate, resolution_coordinate)
+    right = np.interp(coordinate + support, metric_coordinate, resolution_coordinate)
+    total = resolution_coordinate[-1]
+    maximum_points = _MAX_TEMPORARY_WORKING_BYTES // _ESTIMATED_BYTES_PER_TEMPORARY_POINT
+    # Prefer the refined grid. At the resource limits retain the coarser
+    # plans supported by earlier releases, using the same guards at each level.
+    for samples_per_fwhm in _VARIABLE_GRID_DENSITIES:
+        requested = np.ceil(samples_per_fwhm * total)
+        if not np.isfinite(requested) or requested + 1 > maximum_points:
+            continue
+        interval_count = max(1, int(requested))
+        starts = np.floor((left / total) * interval_count).astype(int)
+        starts = np.minimum(starts, interval_count - 1)
+        stops = np.ceil((right / total) * interval_count).astype(int)
+        stops = np.maximum(stops, starts + 1)
+        counts = stops - starts
+        kernel_nonzeros = int(np.sum(counts, dtype=np.int64))
+        estimated_bytes = (
+            (kernel_nonzeros + 2 * wave_ascending.size) * _ESTIMATED_BYTES_PER_SPARSE_NONZERO
+            + (wave_ascending.size + interval_count + 1 + metric_coordinate.size)
             * _ESTIMATED_BYTES_PER_TEMPORARY_POINT
-            / 1024**2
         )
+        if (
+            kernel_nonzeros <= _MAX_VARIABLE_KERNEL_NONZEROS
+            and estimated_bytes <= _MAX_TEMPORARY_WORKING_BYTES
+        ):
+            break
+    else:
         raise ValueError(
-            "Variable resolving-power convolution is impractical: the "
-            f"adaptive grid alone requires an estimated {estimated_mib:.1f} "
-            "MiB working set, exceeding the "
-            f"{_MAX_TEMPORARY_WORKING_BYTES / 1024**2:.0f} MiB safety limit."
+            "Variable resolving-power convolution exceeds the work or memory safety limit. "
+            "Supply a more compact spectrum or a more smoothly varying resolving-power curve."
         )
 
-    interval_count = max(1, int(np.ceil(interval_count_float)))
-    adaptive_resolution_coordinate = np.linspace(
-        0.0,
-        resolution_coordinate[-1],
-        interval_count + 1,
-    )
+    if samples_per_fwhm < _VARIABLE_GRID_DENSITIES[0]:
+        warnings.warn(
+            f"Using {samples_per_fwhm} adaptive cells per FWHM to keep the "
+            "convolution within its work and memory limits. A smaller padded "
+            "wavelength interval can allow finer sampling.",
+            UserWarning,
+            stacklevel=3,
+        )
+
     adaptive_edges = np.interp(
-        adaptive_resolution_coordinate,
+        np.linspace(0.0, total, interval_count + 1),
         resolution_coordinate,
         metric_coordinate,
     )
     adaptive_centers = 0.5 * (adaptive_edges[:-1] + adaptive_edges[1:])
-
-    coordinate_fwhm = 2.0 * np.arcsinh(
-        1.0 / (2.0 * resolving_power_at_samples)
-    )
-    sigma = coordinate_fwhm * _FWHM_TO_SIGMA
-    support = _VARIABLE_KERNEL_RADIUS_SIGMA * sigma
-    starts = np.searchsorted(
-        adaptive_edges,
-        coordinate - support,
-        side="right",
-    ) - 1
-    stops = np.searchsorted(
-        adaptive_edges,
-        coordinate + support,
-        side="left",
-    )
-    starts = np.clip(starts, 0, adaptive_centers.size - 1)
-    stops = np.clip(stops, 1, adaptive_centers.size)
-    counts = stops - starts
-    kernel_nonzeros = int(np.sum(counts, dtype=np.int64))
-    remap_nonzeros = 2 * wave_ascending.size
-    estimated_bytes = (
-        kernel_nonzeros * _ESTIMATED_BYTES_PER_SPARSE_NONZERO
-        + remap_nonzeros * _ESTIMATED_BYTES_PER_SPARSE_NONZERO
-        + (
-            wave_ascending.size
-            + adaptive_edges.size
-            + metric_coordinate.size
-        )
-        * _ESTIMATED_BYTES_PER_TEMPORARY_POINT
-    )
-    if (
-        kernel_nonzeros > _MAX_VARIABLE_KERNEL_NONZEROS
-        or estimated_bytes > _MAX_TEMPORARY_WORKING_BYTES
-    ):
-        raise ValueError(
-            "Variable resolving-power convolution is impractical: the "
-            f"estimated plan has {kernel_nonzeros:,} Gaussian weights and "
-            f"requires {estimated_bytes / 1024**2:.1f} MiB, exceeding the "
-            "work or memory safety limit. Supply a more compact spectrum or "
-            "a more smoothly varying resolving-power curve."
-        )
 
     from scipy.sparse import csc_matrix
     from scipy.special import ndtr

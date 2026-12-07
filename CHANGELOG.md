@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Variable resolving-power convolution and instrument matching now use up to
+  80 adaptive cells per FWHM. At that density, the largest detector-bin
+  residual against direct convolution of three PHOENIX spectra fell from
+  156 to 9 ppm of local flux in the tested near-infrared windows. Large plans
+  warn when the existing resource limits require 40 or 20 cells per FWHM. (#94)
+
 [0.1.0b16] - 2026-12-07
 
 ### Changed

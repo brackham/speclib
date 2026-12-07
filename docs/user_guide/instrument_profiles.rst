@@ -138,6 +138,11 @@ supports bins above 0.6 µm, but the first supported bin needs source coverage
 down to about 0.5986 µm, including a bracketing sample. Use a source
 that extends a little past the instrument limits, or drop the edge bin.
 
+For high-S/N fits, see the numerical accuracy and input-sampling limits in
+:doc:`resolution`. These measurements use the nominal Gaussian profile.
+Uncertainty in the observation-specific line-spread function enters a stellar
+fit separately.
+
 In regression tests with smooth and structured spectra, supported bins agree
 with strict calculations using the same bin edges and convolution window to
 round-off. Changing the outer coverage changes the adaptive convolution grid

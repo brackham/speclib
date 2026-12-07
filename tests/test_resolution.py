@@ -821,3 +821,44 @@ def test_spectral_grid_constructor_does_not_regularize(
     grid = _construct_synthetic_grid(spectral_resolution=4.0 * u.AA)
 
     assert grid.wavelength is not None
+
+
+def test_variable_resolution_flux_across_deep_line():
+    # A source centered at a subpixel phase on a flat log-wavelength density. The nearly
+    # stationary R allows an analytic Gaussian-in-log-wavelength reference.
+    x = np.linspace(-0.007, 0.007, 2001)
+    wave = 12000.0 * np.exp(x)
+    center = 0.000037
+    intrinsic = 0.00023
+    line = 0.8 * np.exp(-0.5 * ((x - center) / intrinsic) ** 2)
+    spectrum = Spectrum(
+        spectral_axis=wave * u.AA, flux=(1 - line) * np.exp(-x) * FLUX_UNIT
+    )
+    broadened = spectrum.set_variable_resolving_power(
+        wave[[0, -1]] * u.AA, [999.999, 1000.001]
+    )
+
+    sigma = np.hypot(intrinsic, 2 * np.arcsinh(0.5 / 1000) / np.sqrt(8 * np.log(2)))
+    expected = (
+        1 - 0.8 * intrinsic / sigma * np.exp(-0.5 * ((x - center) / sigma) ** 2)
+    ) * np.exp(-x)
+    inside = np.abs(x) < 0.003
+    # 100 ppm of local flux, including the finite four-sigma kernel wings.
+    np.testing.assert_allclose(
+        broadened.flux.value[inside], expected[inside], rtol=1e-4
+    )
+
+
+def test_variable_resolution_retains_bounded_plan(monkeypatch):
+    wave = np.linspace(4900, 5100, 1001) * u.AA
+    spectrum = Spectrum(spectral_axis=wave, flux=np.ones(wave.size) * FLUX_UNIT)
+    # Only the coarsest previously supported plan fits this work budget.
+    monkeypatch.setattr(core, "_MAX_VARIABLE_KERNEL_NONZEROS", 75_000)
+    with pytest.warns(UserWarning, match="20 adaptive cells"):
+        result = spectrum.set_variable_resolving_power(wave[[0, -1]], [500, 515])
+    x = np.log(wave.value)
+    np.testing.assert_allclose(
+        np.trapezoid(wave.value * result.flux.value, x),
+        np.trapezoid(wave.value, x),
+        rtol=1e-12,
+    )
