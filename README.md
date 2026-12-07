@@ -1,6 +1,6 @@
 # speclib
 
-[![DOI](https://zenodo.org/badge/339518965.svg)](https://doi.org/10.5281/zenodo.7868049)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.7868049-blue)](https://doi.org/10.5281/zenodo.7868049)
 [![Documentation Status](https://app.readthedocs.org/projects/speclib/badge/?version=latest)](https://speclib.readthedocs.io/en/latest/)
 [![Installation smoke test](https://github.com/brackham/speclib/actions/workflows/installation.yml/badge.svg?branch=main)](https://github.com/brackham/speclib/actions/workflows/installation.yml)
 [![License: MIT](https://img.shields.io/github/license/brackham/speclib)](https://github.com/brackham/speclib/blob/main/LICENSE)
@@ -13,10 +13,10 @@
 
 `speclib` supports Python 3.11–3.13.
 
-Install a specific release (e.g., `0.1.0b14`):
+Install a specific release (e.g., `0.1.0b15`):
 
 ```bash
-python -m pip install git+https://github.com/brackham/speclib.git@v0.1.0b14
+python -m pip install git+https://github.com/brackham/speclib.git@v0.1.0b15
 ```
 
 Or install the latest development version from `main`:
