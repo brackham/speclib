@@ -4,13 +4,14 @@ from dataclasses import replace
 import hashlib
 import io
 from itertools import product
-import shutil
+from types import SimpleNamespace
 
 import astropy.units as u
 import numpy as np
 import pooch
 import py7zr
 import pytest
+import requests
 
 from speclib import (
     available_sphinx_ii_models, BinnedSpectralGrid, download_sphinx_ii_grid,
@@ -56,14 +57,21 @@ def archives(tmp_path, monkeypatch):
             archive.writestr("profile", f"{name}/ATMS/example.txt")
         monkeypatch.setitem(v3.PRODUCTS, (family, mlt), (name, hashlib.md5(path.read_bytes()).hexdigest()))
 
-    def transport(url, output, pooch):
+    def transport(url, *, timeout, stream):
         filename = url.rsplit("/", 1)[-1]
         assert url == f"https://zenodo.org/records/18476556/files/{filename}"
+        assert timeout == (30, 180)
+        assert stream
         calls.append(filename)
-        shutil.copyfile(sources / filename, output)
+        data = (sources / filename).read_bytes()
+        response = requests.Response()
+        response.status_code = 200
+        response.headers["Content-Length"] = str(len(data))
+        response.raw = io.BytesIO(data)
+        return response
 
-    retrieve = pooch.retrieve
-    monkeypatch.setattr(pooch, "retrieve", lambda **kw: retrieve(**kw, downloader=transport))
+    monkeypatch.setattr(requests, "get", transport)
+    monkeypatch.setattr(pooch.core, "time", SimpleNamespace(sleep=lambda _: None))
     monkeypatch.setattr(utils, "get_library_root", lambda: tmp_path / "library")
     return sources, calls
 
@@ -118,6 +126,59 @@ def test_refresh_integrity_and_atomic_cache(archives, monkeypatch):
     assert (cache / name).read_bytes() == original_bytes
     np.testing.assert_array_equal(Spectrum.from_grid(*POINT, **GRAY).flux, original.flux)
     assert not list(cache.glob("tmp*"))
+
+
+def test_download_retries_interrupted_stream_and_reuses_cache(archives, monkeypatch, capsys):
+    sources, calls = archives
+    get = requests.get
+
+    def interrupted_content(*, chunk_size):
+        yield b"partial archive"
+        raise requests.exceptions.ConnectionError("connection lost during transfer")
+
+    def interrupt_first_download(*args, **kwargs):
+        response = get(*args, **kwargs)
+        if len(calls) == 1:
+            response.iter_content = interrupted_content
+        return response
+
+    monkeypatch.setattr(requests, "get", interrupt_first_download)
+    cache = download_sphinx_ii_grid("condensate")
+    filename = "SPHINXII_condcloud.7z"
+    database = cache / "SPHINXII_condcloud.sqlite"
+    assert calls == [filename, filename]
+    assert (cache / filename).read_bytes() == (sources / filename).read_bytes()
+    assert "100%" in capsys.readouterr().err
+    assert download_sphinx_ii_grid("condensate") == cache
+    database.unlink()
+    assert download_sphinx_ii_grid("condensate") == cache
+    assert database.is_file()
+    assert calls == [filename, filename]
+    assert set(cache.iterdir()) == {cache / filename, database}
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_download_reports_exhausted_retries_and_preserves_cache(archives, monkeypatch, overwrite):
+    _, calls = archives
+    cache = utils.get_library_root() / "sphinx-ii" / "v3"
+    if overwrite:
+        download_sphinx_ii_grid("condensate")
+        calls.clear()
+    cached_files = {path.name: path.read_bytes() for path in cache.glob("*")}
+
+    def time_out(url, *, timeout, stream):
+        assert timeout == (30, 180)
+        calls.append(url)
+        raise requests.exceptions.ReadTimeout("Zenodo read timed out")
+
+    monkeypatch.setattr(requests, "get", time_out)
+    with pytest.raises(RuntimeError, match="SPHINX II V3 archive SPHINXII_condcloud.7z") as exc:
+        download_sphinx_ii_grid("condensate", overwrite=overwrite)
+    assert "after 3 attempts" in str(exc.value)
+    assert "Zenodo read timed out" in str(exc.value)
+    assert isinstance(exc.value.__cause__, requests.exceptions.ReadTimeout)
+    assert calls == ["https://zenodo.org/records/18476556/files/SPHINXII_condcloud.7z"] * 3
+    assert {path.name: path.read_bytes() for path in cache.iterdir()} == cached_files
 
 
 @pytest.mark.parametrize("options,match", [

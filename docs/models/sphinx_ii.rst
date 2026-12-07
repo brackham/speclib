@@ -99,10 +99,12 @@ Cache and citation
 :func:`~speclib.download_sphinx_ii_grid` prefetches the selected archive
 (26.6 MB for condensates, 93.3 MB or 211.1 MB for gray clouds at mixing
 length 1 or 0.5). Under ``<library root>/sphinx-ii/v3/``, speclib retains
-the checksum-verified 7z and a random-access cache of its spectra. Initial
-extraction also needs temporary disk space. The largest product requires
-about 1.7 GB during preparation. Use ``overwrite=True`` to refresh that
-product. Subsequent requests reuse the completed cache offline.
+the checksum-verified 7z and a random-access cache of its spectra.
+Downloads display progress, allow up to 180 seconds of read inactivity,
+and retry up to twice after a failed transfer or checksum mismatch.
+Initial extraction also needs temporary disk space. The largest product
+requires about 1.7 GB during preparation. Use ``overwrite=True`` to refresh
+that product. Subsequent requests reuse the completed cache offline.
 
 Spectrum metadata records the physical selection, native metallicity type,
 release, dataset DOI, archive, and contributing member paths in

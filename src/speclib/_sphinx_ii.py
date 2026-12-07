@@ -11,9 +11,11 @@ import zlib
 
 import numpy as np
 import pooch
+from requests.exceptions import RequestException
 
 
 DOI = "10.5281/zenodo.18476556"
+_DOWNLOAD_RETRIES = 2
 # The condensate archive has no mixing-length label.
 PRODUCTS = {
     ("condensate", None): ("SPHINXII_condcloud", "c1da9374966cd6a9adc3e5615c087d36"),
@@ -112,10 +114,21 @@ def download_sphinx_ii_grid(cloud_model, *, mixing_length=None, overwrite=False,
     filename = f"{product}.7z"
     with TemporaryDirectory(dir=cache) as tmp:
         stage = Path(tmp)
-        archive = Path(pooch.retrieve(
-            url=f"https://zenodo.org/records/18476556/files/{filename}",
-            known_hash=f"md5:{digest}", fname=filename, path=stage if overwrite else cache,
-        ))
+        archives = pooch.create(
+            path=stage if overwrite else cache,
+            base_url="https://zenodo.org/records/18476556/files/",
+            registry={filename: f"md5:{digest}"},
+            retry_if_failed=_DOWNLOAD_RETRIES,
+        )
+        downloader = pooch.HTTPDownloader(timeout=(30, 180), progressbar=True)
+        try:
+            archive = Path(archives.fetch(filename, downloader=downloader))
+        except RequestException as exc:
+            raise RuntimeError(
+                f"Unable to download SPHINX II V3 archive {filename} from Zenodo "
+                f"after {_DOWNLOAD_RETRIES + 1} attempts. Retry when Zenodo is "
+                f"reachable. Last error: {exc}"
+            ) from exc
         _build_cache(archive, product, stage / "members", stage / db.name)
         if overwrite:
             archive.replace(cache / filename)
