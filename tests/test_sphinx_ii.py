@@ -15,7 +15,7 @@ import requests
 
 from speclib import (
     available_sphinx_ii_models, BinnedSpectralGrid, download_sphinx_ii_grid,
-    Filter, InstrumentProfile, SED, SpectralGrid, Spectrum, utils,
+    InstrumentProfile, SED, SpectralGrid, Spectrum, utils,
 )
 from speclib import _sphinx_ii as v3
 
@@ -195,7 +195,7 @@ def test_incompatible_selection(options, match):
         Spectrum.from_grid(2700, 4.5, **dict(GRAY, **options))
 
 
-def test_sparse_grids_seds_and_resolution(archives):
+def test_sparse_grids_seds_and_resolution(archives, j_filter):
     grid_args = dict(teff_bds=[2700, 2800], logg_bds=[4.5, 5.], mh_bds=[0., .25], **GRAY)
     grid = SpectralGrid(**grid_args)
     center, width = [1.2, 1.3]*u.um, [.04, .04]*u.um
@@ -235,8 +235,8 @@ def test_sparse_grids_seds_and_resolution(archives):
     np.testing.assert_allclose(spec.flux.value, WAVE[::-1] * (40 + .5 + 4.5 + .125) * 1e-7)
     np.testing.assert_allclose(grid_spec.flux, spec.flux)
     np.testing.assert_allclose(binned.get_spectrum(*point), spec.bin(center, width).flux)
-    sed = SED.from_grid(*point, filters=[Filter("2MASS J")], **GRAY)
-    np.testing.assert_allclose(sed.flux, SED(spec, [Filter("2MASS J")]).flux)
+    sed = SED.from_grid(*point, filters=[j_filter], **GRAY)
+    np.testing.assert_allclose(sed.flux, SED(spec, [j_filter]).flux)
     assert sed.meta == spec.meta
     assert grid.set_spectral_resolving_power(20).meta == grid.meta
     profile = InstrumentProfile(

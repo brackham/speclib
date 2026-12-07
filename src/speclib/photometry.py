@@ -1,91 +1,94 @@
-import astropy.units as u
-import astropy.io as io
-import numpy as np
-import copy
-from importlib.resources import files
+"""Band-averaged flux densities, SVO filters and spectral energy distributions."""
 
-from .core import Spectrum
-from .utils import _normalize_model_grid, interpolate
+import copy
+
+import astropy.units as u
+import numpy as np
+
+from ._coverage import interval_membership
 from ._metallicity import UNSET, MetallicityGridMetadata, resolve_metallicity
+from ._svo import FLAM, load_snapshot
+from .core import BinnedSpectrum, Spectrum
+from .utils import _normalize_model_grid, interpolate
 
 __all__ = ["Filter", "SED", "SEDGrid", "apply_filter", "mag_to_flux"]
 
 
-class Filter(object):
-    """
-    A photometric filter.
-
-    Loads filter metadata and response curve from local ECSV and text files.
+class Filter:
+    """A native SVO Filter Profile Service response and its selected calibration.
 
     Parameters
     ----------
-    name : str
-        Packaged filter name, for example ``"2MASS J"`` or ``"Bessell V"``.
+    filter_id : str
+        Exact case-sensitive SVO identifier, e.g. ``"2MASS/2MASS.J"``.
+    mag_system : {"Vega", "AB", "ST"}, optional
+        Photometric calibration to retrieve. Defaults to Vega.
+    refresh : bool, optional
+        Download a fresh snapshot, bypassing both caches.
 
     Attributes
     ----------
-    name : str
-        Name of the filter.
-    wl_eff : `~astropy.units.Quantity`
-        Effective wavelength of the filter.
-    bandwidth : `~astropy.units.Quantity`
-        Bandwidth of the filter.
-    zeropoint_flux : `~astropy.units.Quantity`
-        Zeropoint flux of the filter.
-    zeropoint_flux_err : `~astropy.units.Quantity`
-        Error on the zeropoint flux.
-    response : `~speclib.Spectrum`
-        Filter response curve as a spectrum.
+    name, filter_id : str
+        Exact SVO identifier.
+    response : Spectrum
+        Native transmission samples in Angstrom and dimensionless units.
+    meta : dict
+        Complete SVO metadata with native quantities, plus snapshot provenance.
+    wl_eff, wl_ref, wl_pivot, bandwidth : Quantity or None
+        SVO effective, reference and pivot wavelengths and effective width.
+    zeropoint_flux, zeropoint_flux_err : Quantity or None
+        Selected Pogson zero point and reported uncertainty in source units.
+    detector_type, response_convention : str
+        SVO detector type (photon or energy) and integration convention
+        (photon, energy or preweighted).
+    source, mag_system : str
+        Catalog name and selected magnitude system.
+    snapshot_path : pathlib.Path
+        Portable snapshot in the configured library root.
     """
 
-    def __init__(self, name):
-        self.name = name
-        data = self._get_filter_data(self.name)
-        self.wl_eff = data["wl_eff"].quantity[0]
-        self.bandwidth = data["bandwidth"].quantity[0]
-        self.zeropoint_flux = data["zeropoint_flux"].quantity[0]
-        self.zeropoint_flux_err = data["zeropoint_flux_err"].quantity[0]
-        response_file = data["response_file"][0]
-        response_path = files("speclib.data.filters") / response_file
-        self.response = self._load_response(response_path)
+    source = "SVO FPS"
 
-    def _get_filter_data(self, name):
-        """Return the row of filter metadata corresponding to the given name."""
-        filters_path = files("speclib.data.filters") / "filters.ecsv"
-        filters = io.ascii.read(filters_path)
-        good = filters["name"] == name
-        if not good.sum():
-            raise ValueError(f"'{name}' not recognized.")
-        data = filters[good]
+    def __init__(self, filter_id, mag_system="Vega", *, refresh=False):
+        self.snapshot_path, data = load_snapshot(filter_id, mag_system, refresh)
+        wave, trans, self.meta, provenance, self.detector_type = data
+        self.meta["provenance"] = provenance
+        self.name = self.filter_id = filter_id
+        self.mag_system = mag_system
+        self.response_convention = provenance["response_convention"]
+        self.response = Spectrum(spectral_axis=wave, flux=trans)
+        self.wl_eff = self.meta.get("WavelengthEff")
+        self.wl_ref = self.meta.get("WavelengthRef")
+        self.wl_pivot = self.meta.get("WavelengthPivot")
+        self.bandwidth = self.meta.get("WidthEff")
+        pogson = self.meta.get("ZeroPointType") == "Pogson"
+        self.zeropoint_flux = self.meta.get("ZeroPoint") if pogson else None
+        self.zeropoint_flux_err = self.meta.get("ZeroPointError") if pogson else None
 
-        return data
-
-    def _load_response(self, response_file):
-        """Load the filter response curve from a text file."""
-        wave, trans = np.loadtxt(response_file, unpack=True)
-        response = Spectrum(
-            spectral_axis=wave * u.AA, flux=trans * u.dimensionless_unscaled
-        )
-
-        return response
-
-    @u.quantity_input(wavelength=u.AA)
-    def resample(self, wavelength, taper=True):
-        """Resample the response in place.
-
-        Parameters
-        ----------
-        wavelength : `~astropy.units.Quantity`
-            New wavelength centers, with units.
-        taper : bool, optional
-            Allow zero throughput beyond the original response endpoints.
-
-        Returns
-        -------
-        None
-            The updated response is stored in ``self.response``.
+    @staticmethod
+    def list_available(facility, instrument=None):
+        """Query SVO by facility and optional instrument. Return its Astropy
+        table, including the selectable ``filterID`` column and catalog metadata.
         """
-        self.response = self.response.resample(wavelength, taper=taper)
+        from astroquery.svo_fps import SvoFps
+
+        return SvoFps.get_filter_list(facility, instrument=instrument)
+
+    def get_zeropoint(self, mag_system):
+        """Return a Pogson zero point in its native flux-density unit.
+
+        An alternate system uses its own snapshot and leaves this filter
+        unchanged. Construct a Filter in that system to inspect its metadata,
+        uncertainty and provenance. Raises ValueError for missing calibrations.
+        """
+        cal = self if mag_system == self.mag_system else Filter(self.filter_id, mag_system)
+        if (cal.meta["provenance"]["curve_sha256"] != self.meta["provenance"]["curve_sha256"]
+                or cal.response_convention != self.response_convention
+                or cal.wl_ref != self.wl_ref or cal.wl_pivot != self.wl_pivot):
+            raise ValueError("Calibration belongs to a different profile revision. Refresh both snapshots.")
+        if cal.zeropoint_flux is None:
+            raise ValueError(f"No supported Pogson zero point for {self.filter_id}/{mag_system}")
+        return cal.zeropoint_flux
 
 
 class SED(object):
@@ -97,8 +100,7 @@ class SED(object):
     spec : `~speclib.Spectrum`
         Flux-density spectrum covering the filter bands.
     filters : sequence of `~speclib.Filter`
-        Filters to apply, in output order. Their responses may be resampled
-        in place by :func:`apply_filter`.
+        Filters to apply, in output order.
     model_grid : str, optional
         Fallback library label for the supplied spectrum when it has no
         ``model_grid`` attribute.
@@ -110,7 +112,9 @@ class SED(object):
     bandwidth : `~astropy.units.Quantity`
         Bandwidths of the filters.
     flux : `~astropy.units.Quantity`
-        Filtered fluxes.
+        Band-averaged flux densities.
+    filter_provenance : list of dict
+        Snapshot identities and integration conventions in the supplied filter order.
     """
 
     def __init__(self, spec, filters, model_grid="phoenix-aces"):
@@ -120,18 +124,21 @@ class SED(object):
         self.model_grid = _normalize_model_grid(label)
         if "source_library" in self.meta and self.meta["source_library"] == label:
             self.meta["source_library"] = self.model_grid
+        self.filter_provenance = []
         wavelength = []
         bandwidth = []
         flux = []
         for filt in filters:
-            wavelength.append(filt.wl_eff)
-            bandwidth.append(filt.bandwidth)
+            self.filter_provenance.append(copy.deepcopy(filt.meta["provenance"]))
+            wavelength.append(filt.wl_eff if filt.wl_eff is not None else np.nan * u.AA)
+            bandwidth.append(filt.bandwidth if filt.bandwidth is not None else np.nan * u.AA)
             flux.append(apply_filter(spec, filt))
 
-        # Hacky way to move units outside the arrays
-        self.wavelength = np.array([f.value for f in wavelength]) * wavelength[0].unit
-        self.bandwidth = np.array([f.value for f in bandwidth]) * bandwidth[0].unit
-        self.flux = np.array([f.value for f in flux]) * flux[0].unit
+        if not flux:
+            raise ValueError("Provide at least one filter")
+        self.wavelength = u.Quantity(wavelength, u.AA)
+        self.bandwidth = u.Quantity(bandwidth, u.AA)
+        self.flux = u.Quantity(flux)
 
     @classmethod
     def from_grid(
@@ -193,6 +200,9 @@ class SEDGrid(MetallicityGridMetadata):
 
     bandwidth : `~astropy.units.Quantity`
         Bandwidths of the interpolated SED grid.
+
+    filter_provenance : list of dict
+        Snapshot identities and integration conventions in the supplied filter order.
 
     fluxes : dict
         The fluxes of the model grid. Sorted by fluxes[teff][logg][metallicity].
@@ -292,6 +302,7 @@ class SEDGrid(MetallicityGridMetadata):
         self.grid_metallicities = grid_metallicities
         self._set_metallicity_metadata()
 
+        filters = tuple(filters)
         # Load the fluxes
         fluxes = {}
         for teff in self.teffs:
@@ -305,6 +316,7 @@ class SEDGrid(MetallicityGridMetadata):
         self.fluxes = fluxes
 
         # Save the wavelength array
+        self.filter_provenance = sed.filter_provenance
         self.wavelength = sed.wavelength
 
         # Save the bandwidth array
@@ -420,60 +432,114 @@ class SEDGrid(MetallicityGridMetadata):
 
 
 def apply_filter(spec, filt):
-    """
-    Apply a photometric filter to a spectrum.
+    """Return the detector-weighted mean spectral flux density per wavelength.
 
     Parameters
     ----------
-    spec : `~speclib.Spectrum`
-        The input spectrum.
-    filt : `~speclib.Filter`
-        The filter object.
+    spec : Spectrum
+        One-dimensional energy flux density per wavelength or frequency.
+        Samples must cover the nonzero response, including its wings.
+    filt : Filter
+        Filter with a validated native response and integration convention.
 
     Returns
     -------
-    flux : `~astropy.units.Quantity`
-        Filtered flux.
+    astropy.units.Quantity
+        Mean flux density in the input per-wavelength unit, or in
+        erg / (s cm2 Angstrom) for a per-frequency input. Input samples
+        and response are preserved.
     """
-    try:
-        filtered_flux = spec.flux * filt.response.flux
-    except ValueError:
-        filt.resample(spec.wavelength)
-        filtered_flux = spec.flux * filt.response.flux
-    integrated_flux = np.trapezoid(filtered_flux, spec.wavelength) / filt.bandwidth
+    if isinstance(spec, BinnedSpectrum):
+        raise TypeError("Use the sampled spectrum before binning for synthetic photometry")
+    wave = spec.wavelength.to_value(u.AA)
+    if spec.flux.ndim != 1 or wave.size < 2:
+        raise ValueError("Photometry requires one spectrum with at least two samples")
+    if np.any(~np.isfinite(wave)) or np.any(wave <= 0):
+        raise ValueError("Spectrum wavelengths must be positive and finite")
+    step = -1 if wave[-1] < wave[0] else 1
+    wave = wave[::step]
+    if np.any(np.diff(wave) <= 0):
+        raise ValueError("Spectrum wavelengths must be strictly monotonic")
 
-    return integrated_flux
+    band = filt.response.wavelength.to_value(u.AA)
+    trans = filt.response.flux.to_value(u.one)
+    # Normalize the arbitrary throughput scale before forming products.
+    trans = trans / trans.max()
+    # Only the two samples flanking the passband can contribute from outside.
+    start = max(0, wave.searchsorted(band[0]) - 1)
+    stop = min(len(wave), wave.searchsorted(band[-1], side="right") + 1)
+    selection = slice(start, stop)
+    wave = wave[selection]
+    if len(wave) < 2:
+        raise ValueError(f"Spectrum does not cover {filt.filter_id}")
+    flux = spec.flux[::step][selection]
+    if flux.unit.is_equivalent(FLAM):
+        unit = flux.unit
+    elif flux.unit.is_equivalent(u.Jy):
+        unit = FLAM
+        flux = flux.to(unit, equivalencies=u.spectral_density(wave * u.AA))
+    else:
+        raise u.UnitConversionError("Expected an energy flux density per wavelength or frequency")
+    valid = np.isfinite(flux.value)
+    if spec.mask is not None:
+        valid &= ~np.asarray(spec.mask)[::step][selection]
+
+    # The union of knots partitions both linear interpolants into intervals.
+    # Simpson integration there is exact through cubic order (F * T * lambda).
+    mesh = np.union1d(band, wave[(wave > band[0]) & (wave < band[-1])])
+    left, right = mesh[:-1], mesh[1:]
+    mid = left + 0.5 * (right - left)
+    t = np.interp(mesh, band, trans)
+    tmid = 0.5 * (t[:-1] + t[1:])
+    if filt.response_convention == "photon":
+        tmid *= mid
+        t *= mesh
+    widths = (right - left) / 6
+    weights = widths * (t[:-1] + 4 * tmid + t[1:])
+    norm = weights.sum()
+    if not np.isfinite(norm) or norm <= 0:
+        raise ValueError(f"Invalid integrated response weight for {filt.filter_id}")
+    # Each contributing interval must be bracketed by two valid source
+    # samples in the same continuous detector segment.
+    index = np.clip(wave.searchsorted(left, side="right") - 1, 0, len(wave) - 2)
+    covered = (left >= wave[0]) & (right <= wave[-1]) & valid[index] & valid[index + 1]
+    intervals = spec.valid_intervals
+    if intervals is not None:
+        owners = interval_membership(intervals, wave * u.AA)
+        covered &= (owners[index] >= 0) & (owners[index] == owners[index + 1])
+    missing = weights[~covered].sum() / norm
+    if missing > 64 * np.finfo(float).eps:
+        raise ValueError(f"Spectrum does not cover {filt.filter_id}: missing {missing:.3g} of integrated weight")
+
+    values = np.interp(mesh, wave, flux.value)
+    f0, f1 = values[:-1][covered], values[1:][covered]
+    total = widths[covered] * (t[:-1][covered] * f0 + 2 * tmid[covered] * (f0 + f1)
+                               + t[1:][covered] * f1)
+    return total.sum() / norm * unit
 
 
-def mag_to_flux(mag, filt, mag_err=0, nsamples=100000):
-    """
-    Convert magnitude to flux using a filter zeropoint and propagate uncertainty.
+def mag_to_flux(mag, filt, mag_err=0):
+    """Return mean flux density and standard deviation in native zero-point units.
 
     Parameters
     ----------
-    mag : float
-        Apparent magnitude.
-    filt : `~speclib.Filter`
-        The filter.
-    mag_err : float, optional
-        Uncertainty on the magnitude.
-    nsamples : int, optional
-        Number of Monte Carlo samples (default 100,000).
+    mag, mag_err : float
+        Pogson magnitude and its Gaussian standard deviation (magnitudes).
+    filt : Filter
+        Filter with the selected Vega, AB or ST Pogson calibration.
 
     Returns
     -------
-    mean : `~astropy.units.Quantity`
-        Mean flux.
-    std : `~astropy.units.Quantity`
-        Standard deviation of the flux.
+    mean, std : astropy.units.Quantity
+        Exact moments for independent magnitude and zero-point errors. With
+        no published zero-point uncertainty the moments condition on that
+        calibration. Inspect ``filt.zeropoint_flux_err`` to distinguish this case.
     """
-    zp = filt.zeropoint_flux
+    zp = filt.get_zeropoint(filt.mag_system)
+    if not np.isfinite(mag) or not np.isfinite(mag_err) or mag_err < 0:
+        raise ValueError("Require finite magnitude and finite nonnegative mag_err")
+    sigma2 = (0.4 * np.log(10) * mag_err) ** 2
+    mean = zp * 10 ** (-0.4 * mag) * np.exp(0.5 * sigma2)
     zp_err = filt.zeropoint_flux_err
-
-    # Monte Carlo error propagation
-    zp_dist = np.random.normal(zp.value, zp_err.value, size=nsamples) * zp.unit
-    mag_dist = np.random.normal(mag, mag_err, size=nsamples)
-    flux_dist = 10 ** (-mag_dist / 2.5) * zp_dist
-    mean, std = np.mean(flux_dist), np.std(flux_dist)
-
-    return mean, std
+    relative_variance = 0 if zp_err is None else (zp_err / zp).to_value(u.one) ** 2
+    return mean, mean * np.sqrt(np.expm1(sigma2) + relative_variance * np.exp(sigma2))

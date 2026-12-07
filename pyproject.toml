@@ -14,6 +14,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
   "astropy>=6.0,<8.0",
+  "astroquery>=0.4.12,<0.5",
   "specutils>=2,<3",
   "synphot>=1.4,<2.0",
   "numpy>=2.0,<3.0",
@@ -39,7 +40,6 @@ packages = [
   { include = "speclib", from = "src" }
 ]
 include = [
-  "src/speclib/data/filters/*",
   { path = "src/speclib/data/instruments/*", format = ["sdist", "wheel"] },
   { path = "scripts/instruments/*", format = "sdist" },
 ]

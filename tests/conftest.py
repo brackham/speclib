@@ -30,3 +30,21 @@ def local_sphinx_cache(tmp_path_factory):
             os.environ["HOME"] = old_home
         else:
             os.environ.pop("HOME", None)
+
+
+@pytest.fixture
+def svo_cache(tmp_path):
+    root = tmp_path / "filter-library"
+    here = Path(__file__).resolve().parent
+    shutil.copytree(here.parent / "docs/tutorials/_data", root)
+    shutil.copytree(here / "data/svo", root / "filters/svo", dirs_exist_ok=True)
+    return root
+
+
+@pytest.fixture
+def j_filter(svo_cache, monkeypatch):
+    from speclib import Filter
+
+    with monkeypatch.context() as patch:
+        patch.setattr(utils, "get_library_root", lambda: svo_cache)
+        return Filter("2MASS/2MASS.J")

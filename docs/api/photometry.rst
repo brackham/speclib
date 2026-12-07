@@ -7,7 +7,7 @@ Filter
 ------
 
 .. autoclass:: Filter
-   :members: resample
+   :members: list_available, get_zeropoint
 
 SED
 ---

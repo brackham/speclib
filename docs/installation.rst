@@ -40,8 +40,8 @@ For a pip checkout, run ``python -m pip install .`` after pulling
 (or ``python -m pip install -e .`` for an editable installation).
 Restart any running notebook kernels after updating.
 
-Model data and the cache
-------------------------
+Spectral libraries and filter snapshots
+---------------------------------------
 
 Constructing a :class:`~speclib.Spectrum` in memory needs no network access.
 Loading a library model may fetch data from its upstream archive. By default,
@@ -67,3 +67,7 @@ variable or default path. The selected path is returned by
 Downloads range from small individual files to archives of several gigabytes.
 The :doc:`model-library reference <models/index>` lists download sizes, cache
 behavior, and prefetch helpers for each library.
+
+Photometric filters use Astroquery to download an SVO profile and calibration
+on first use. Validated snapshots live under ``filters/svo/`` in the same library
+root. See :doc:`user_guide/photometry` for offline reuse and refresh.
