@@ -48,3 +48,12 @@ Also cite the data product underlying your result:
 
 See :doc:`models/index` for the exact product that each selector loads. The
 repository's contribution-credit policy is available on :doc:`contributing`.
+
+Filter profiles
+---------------
+
+When using SVO profiles, cite the SVO Filter Profile Service
+(`Rodrigo et al. 2024 <https://doi.org/10.1051/0004-6361/202449998>`_)
+and the survey's response and calibration references. A filter's ``meta``
+contains ``ProfileReference`` and ``CalibrationReference`` when SVO supplies
+them. Record the exact filter ID and the snapshot hash with the result.

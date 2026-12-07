@@ -2,7 +2,8 @@ Tutorials and examples
 ======================
 
 Download a notebook to run it in Jupyter, or read it online. All five use
-synthetic spectra and bundled data, so no model downloads are needed.
+synthetic spectra. The two photometry examples download SVO profiles on first
+use unless the snapshots are already in your library cache.
 See :doc:`../installation` for the local environment.
 
 .. list-table:: Notebook downloads
@@ -25,7 +26,7 @@ See :doc:`../installation` for the local environment.
      - Apply offline NIRSpec resolution curves, choose sampling, and respect detector coverage.
      - :download:`instrument_profiles.ipynb <instrument_profiles.ipynb>`
    * - :doc:`Synthetic photometry <synthetic_photometry>`
-     - Apply packaged filters, build an SED, and convert magnitude to flux with
+     - Apply SVO filters, build an SED, and convert magnitude to flux with
        uncertainty.
      - :download:`synthetic_photometry.ipynb <synthetic_photometry.ipynb>`
 

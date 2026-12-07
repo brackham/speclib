@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Photometry uses exact SVO identifiers, e.g. `Filter("2MASS/2MASS.J")`.
+  Astroquery retrieves profiles and Vega, AB or ST calibrations on demand.
+  Snapshots in the library cache support offline reuse and explicit refresh.
+  `Filter.list_available()` discovers IDs and `get_zeropoint()` reads alternate
+  calibrations. The packaged filter catalog and `Filter.resample()` were removed.
+- `apply_filter()` now aligns source and native response wavelengths, applies
+  the tabulated response convention, and requires full weighted coverage.
+  SEDs and SED grids retain the ordered filter provenance. `mag_to_flux()`
+  returns exact error moments in the calibration's native unit and drops
+  the Monte Carlo `nsamples` argument. (#117)
+
 ## [0.1.0b15] - 2026-12-07
 
 ### Added

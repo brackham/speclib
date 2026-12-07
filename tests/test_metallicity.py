@@ -423,6 +423,9 @@ def test_sed_and_metadata_transformations(native_library):
     # A unit response over the fixture wavelengths isolates coordinate routing
     # and avoids extrapolating a physical filter beyond its support.
     filt = Filter.__new__(Filter)
+    filt.filter_id = "fixture/unit"
+    filt.response_convention = "energy"
+    filt.meta = {"provenance": {"filter_id": filt.filter_id}}
     filt.wl_eff = source.wavelength.mean()
     filt.bandwidth = source.wavelength[-1] - source.wavelength[0]
     filt.response = Spectrum(
@@ -448,6 +451,7 @@ def test_sed_and_metadata_transformations(native_library):
     assert source.meta["metallicity"] == metallicities[0]
     if selector == "phoenix-aces":
         grid = SEDGrid(teffs, loggs, metallicity_bds=metallicities, filters=[filt])
+        assert grid.filter_provenance == sed.filter_provenance
         query = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
         np.testing.assert_array_equal(
             grid.get_SED(query[0], query[1], metallicity=query[2]),
@@ -637,6 +641,9 @@ def test_legacy_sed_preserves_feh_without_native_metadata(legacy_library):
     selector, teffs, loggs, metallicities = legacy_library
     source = Spectrum.from_grid(teffs[0], loggs[0], metallicities[0], model_grid=selector)
     filt = Filter.__new__(Filter)
+    filt.filter_id = "fixture/unit"
+    filt.response_convention = "energy"
+    filt.meta = {"provenance": {"filter_id": filt.filter_id}}
     filt.wl_eff = source.wavelength.mean()
     filt.bandwidth = source.wavelength[-1] - source.wavelength[0]
     filt.response = Spectrum(spectral_axis=source.wavelength,

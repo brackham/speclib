@@ -42,12 +42,11 @@ Calculate a band flux
 
 .. code-block:: python
 
-   j_flux = apply_filter(spectrum, Filter("2MASS J"))
+   j_flux = apply_filter(spectrum, Filter("2MASS/2MASS.J"))
    print(j_flux)
 
-The result is close to the continuum flux density. ``apply_filter`` integrates
-flux times response over wavelength and divides by the tabulated bandwidth.
-The spectrum covers the full J-band response; see
+The first call downloads the SVO profile and caches it locally. The resulting
+J-band mean is close to the continuum flux density. See
 :doc:`user_guide/photometry` for normalization and uncertainty limitations.
 
 To load a stellar model, choose a :doc:`model library <models/index>` and

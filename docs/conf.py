@@ -6,6 +6,7 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
+import os
 import sys
 from pathlib import Path
 
@@ -46,6 +47,9 @@ autosummary_generate = True
 autodoc_typehints = "description"
 # Grid constructors document their parameters in __init__.
 autoclass_content = "both"
+
+# Notebook kernels inherit the tutorial-only SVO snapshots during the build.
+os.environ["SPECLIB_LIBRARY_PATH"] = str(Path(__file__).parent.resolve() / "tutorials/_data")
 
 # Every tutorial is deliberately lightweight and offline.  Executing notebooks
 # here keeps rendered output synchronized with the source checkout without
