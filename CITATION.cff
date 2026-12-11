@@ -7,6 +7,7 @@ authors:
     given-names: Benjamin V.
     orcid: "https://orcid.org/0000-0002-3627-1676"
 repository-code: "https://github.com/brackham/speclib"
+url: "https://speclib.readthedocs.io/"
 license: MIT
 references:
   - type: article

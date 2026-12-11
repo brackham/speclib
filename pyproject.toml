@@ -3,7 +3,7 @@ requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
 [project]
-name = "speclib"
+name = "astrospeclib"
 version = "0.1.0b16"
 description = "Tools for working with stellar spectral libraries."
 authors = [
@@ -28,6 +28,9 @@ dependencies = [
 keywords = ["astronomy", "spectra", "stellar libraries"]
 classifiers = [
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent"
 ]
@@ -36,12 +39,14 @@ classifiers = [
 Homepage = "https://github.com/brackham/speclib"
 Repository = "https://github.com/brackham/speclib"
 Documentation = "https://speclib.readthedocs.io/"
+Citation = "https://doi.org/10.5281/zenodo.7868049"
 
 [tool.poetry]
 packages = [
   { include = "speclib", from = "src" }
 ]
 include = [
+  { path = "CITATION.cff", format = "sdist" },
   { path = "src/speclib/data/instruments/*", format = ["sdist", "wheel"] },
   { path = "scripts/instruments/*", format = "sdist" },
 ]

@@ -67,6 +67,6 @@ html_title = f"speclib {release}"
 html_theme_options = {
     "top_of_page_buttons": ["view"],
     "source_repository": "https://github.com/brackham/speclib/",
-    "source_branch": "main",
+    "source_branch": os.environ.get("READTHEDOCS_GIT_COMMIT_HASH", "main"),
     "source_directory": "docs/",
 }

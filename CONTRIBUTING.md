@@ -53,3 +53,81 @@ Keep each pull request focused on one change. Explain the problem, describe the 
 ## Credit
 
 Contributions are acknowledged through GitHub history, release notes, or citation metadata. The maintainer determines release authorship in `CITATION.cff` and Zenodo from the scientific, intellectual, and maintenance contributions to that release.
+
+## Releasing speclib
+
+The PyPI distribution is `astrospeclib`. Keep `speclib` for Python imports,
+GitHub, Read the Docs, citations, environment variables, and library caches.
+GitHub betas through v0.1.0b16 used the old distribution name. See the
+[installation guide](https://speclib.readthedocs.io/en/latest/installation.html)
+when reusing a beta environment. If you ran tox before migrating, use
+`poetry run tox -r` once to recreate its installed test environments.
+
+### One-time maintainer setup
+
+1. In GitHub **Settings → Environments**, create `testpypi` and `pypi`. In each,
+   allow deployments from selected **tags** matching `v*`. Add a required
+   reviewer for `pypi` who can approve your release runs. Under **Settings →
+   Rules → Rulesets**, protect `v*` tags against updates and deletion and
+   restrict tag creation to release maintainers.
+2. Sign in to [TestPyPI](https://test.pypi.org/manage/account/publishing/) and
+   [PyPI](https://pypi.org/manage/account/publishing/) with 2FA. On each, add a
+   pending GitHub publisher for project `astrospeclib`, owner `brackham`,
+   repository `speclib`, workflow filename `release.yml`, and the matching
+   environment (`testpypi` or `pypi`). If the project is already yours, add
+   the publisher in its Publishing settings. Pending publishers take effect on
+   the first successful upload. The workflow uses short-lived OIDC credentials.
+3. In [Zenodo's GitHub settings](https://zenodo.org/account/settings/github/),
+   confirm `brackham/speclib` is enabled under the existing archive. Keep
+   `.zenodo.json` and `CITATION.cff` in sync when changing title, credit or
+   license. The all-versions DOI is [10.5281/zenodo.7868049](https://doi.org/10.5281/zenodo.7868049).
+4. In the Read the Docs project, confirm the GitHub webhook builds `latest`
+   from `main`. In **Settings → Automation Rules**, add a tag rule with
+   custom match `^v[0-9]` and action **Activate version**. Activate any desired
+   existing tags in **Versions**. Check that the first stable release is
+   served at `/en/stable/` and its own `/en/v<version>/` URL.
+
+### Each release
+
+1. Prepare a PR with a new, unused PEP 440 version in `pyproject.toml`
+   (e.g., `0.1.0rc1`), a dated `## [<version>] - YYYY-MM-DD` changelog section,
+   and current README commands for the release tag, PyPI and `@main`.
+   Check the lock file, runtime requirements, attribution and citations.
+   For the first PyPI release, switch the prospective installation instructions
+   in the README and installation guide to the published command.
+2. Verify the full suite, `poetry run tox`, the strict documentation build,
+   and the installation jobs on the release PR. To repeat the artifact tests
+   locally with Poetry 2.1.3, choose an empty output directory:
+
+   ```bash
+   export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+   poetry check --lock
+   poetry build --output /tmp/speclib-release-dist
+   twine check --strict /tmp/speclib-release-dist/*
+   python3.12 scripts/release/check_artifacts.py /tmp/speclib-release-dist
+   ```
+
+   The checker creates a fresh environment for each artifact. CI runs it on
+   Linux (3.11–3.13), macOS and Windows (3.12).
+3. Once authorized to publish, tag the reviewed commit on `main`. Use the
+   tag annotation's first line for a concise user-facing release summary:
+
+   ```bash
+   version=$(poetry version --short)
+   git tag -a "v$version" -m "Briefly describe what changed for users"
+   git push origin "refs/tags/v$version"
+   ```
+
+   The tag starts the release. Actions builds once, tests both files, and
+   uploads them first to TestPyPI. Approve the `pypi` deployment after the
+   checks pass. The final job creates **speclib v<version>** with the same
+   wheel and sdist, pinned installation command and tagged changelog. Betas
+   and release candidates are marked as prereleases.
+4. Check the two assets on GitHub, the PyPI version page, the tagged docs,
+   and Zenodo's version DOI. Zenodo archives the tagged source from the
+   GitHub release. Cite the version DOI for a specific analysis.
+
+If a later job fails, rerun the failed jobs from the same Actions run to reuse
+the tested artifacts. For a partial upload, compare the index's SHA-256 hashes
+with the retained files and complete only the missing upload with the original
+bytes. If the release requires changed files, prepare a new version and tag.
