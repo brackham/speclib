@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Interrupted PHOENIX and NewEra file downloads preserve the previous cached
+  file and can be retried. PHOENIX-ACES FTP URLs work on Windows. (#122)
 - Wavelength regularization respects equivalent units and descending input.
   Resampling preserves signed flux and checks bin support. Explicit tapering
   uses zero flux outside the source. Wavelength cuts include their endpoints

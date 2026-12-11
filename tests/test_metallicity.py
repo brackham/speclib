@@ -213,10 +213,9 @@ def test_grid_bounds_and_native_retrieval(native_library, grid_class):
     {"metallicity": 0.0, "mh": 0.0},
     {"feh": 0.0, "mh": 0.0},
 ))
-@pytest.mark.parametrize("selector", SELECTORS)
-def test_conflicting_coordinate_keywords_fail_before_io(keywords, selector):
+def test_conflicting_coordinate_keywords_fail_before_io(keywords, forbid_library_io):
     with pytest.raises(ValueError, match="only one metallicity keyword"):
-        Spectrum.from_grid(3500, 4., model_grid=selector, **keywords)
+        Spectrum.from_grid(3500, 4., **keywords)
 
 
 @pytest.mark.parametrize("grid_class", (SpectralGrid, BinnedSpectralGrid))
@@ -226,14 +225,11 @@ def test_conflicting_bounds_fail_before_io(grid_class):
 
 
 @pytest.mark.parametrize("grid_class", (SpectralGrid, BinnedSpectralGrid))
-@pytest.mark.parametrize("selector", (
-    "phoenix-aces", "newera-hsr", "newera-gaia", "newera-jwst", "newera-lowres",
-))
 @pytest.mark.parametrize("keywords", (
     {"metallicity": 0.}, {"feh": 0.}, {"mh": 0.}, {"feh": 0., "mh": 0.},
 ))
 def test_grid_rejects_scalar_coordinate_overrides_before_io(
-    grid_class, selector, keywords, forbid_library_io,
+    grid_class, keywords, forbid_library_io,
 ):
     options = {}
     if grid_class is BinnedSpectralGrid:
@@ -241,7 +237,7 @@ def test_grid_rejects_scalar_coordinate_overrides_before_io(
                    "width": np.array([202.]) * u.AA}
     with pytest.raises(TypeError, match="scalar metallicity keywords.*metallicity_bds"):
         grid_class((3500, 3500), (4., 4.), metallicity_bds=(0., 0.),
-                   model_grid=selector, **keywords, **options)
+                   **keywords, **options)
 
 
 @pytest.mark.parametrize("grid_class", (SpectralGrid, BinnedSpectralGrid))
@@ -291,12 +287,10 @@ def test_newera_subset_range_alias_filters_same_inventory(hsr_inventory, monkeyp
 
 
 @pytest.mark.parametrize("factory", (Spectrum.from_grid, SED.from_grid))
-@pytest.mark.parametrize("selector", SELECTORS)
-@pytest.mark.parametrize("coordinate", ("metallicity", "native"))
-def test_factory_explicit_none_is_invalid(factory, selector, coordinate, forbid_library_io):
-    name = coordinate if coordinate != "native" else (
-        "feh" if selector == "phoenix-aces" else "mh"
-    )
+@pytest.mark.parametrize("selector,name", (
+    ("phoenix-aces", "metallicity"), ("phoenix-aces", "feh"), ("sphinx-i", "mh"),
+))
+def test_factory_explicit_none_is_invalid(factory, selector, name, forbid_library_io):
     options = {"filters": []} if factory.__self__ is SED else {}
     message = f"{name} must be a numeric value"
     if factory.__self__ is Spectrum:

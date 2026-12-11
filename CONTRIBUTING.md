@@ -26,7 +26,16 @@ poetry run pytest tests/test_core.py
 poetry run pytest
 ```
 
-When practical, also run `poetry run tox` to test all supported Python versions. Tox skips interpreters that are not installed.
+Run `poetry run tox` to test the installed distribution on Python 3.11, 3.12, and 3.13. Check the summary for missing interpreters. CI runs the suite on Linux for all three versions and on Windows for Python 3.12. The documentation job runs the tutorial download test with its optional dependencies installed.
+
+The suite uses temporary library caches and local model and filter fixtures.
+To check against the original calibration files, set `SPECLIB_NIRSPEC_SOURCE_DIR`
+to the directory of STScI dispersion FITS files and `SPECLIB_STIS_SOURCE_DIR`
+to the directory of STIS line-spread functions. Both checks skip when their
+source directory is unspecified. The [instrument conversion guide](https://github.com/brackham/speclib/blob/main/scripts/instruments/README.md)
+identifies the pinned files. The [convolution study](https://github.com/brackham/speclib/blob/main/development/convolution-accuracy.md)
+and [photometry comparison](https://github.com/brackham/speclib/blob/main/development/svo-photometry.md) give commands,
+reference calculations, and accuracy limits for the longer diagnostics.
 
 Build the documentation with warnings treated as errors:
 

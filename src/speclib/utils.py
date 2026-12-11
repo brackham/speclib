@@ -1,5 +1,4 @@
 import astropy.units as u
-import astropy.io.fits as fits
 import io
 import itertools
 import json
@@ -10,7 +9,7 @@ import re
 import shutil
 import tarfile
 import tempfile
-import urllib
+import urllib.request
 import warnings
 import zipfile
 from astropy.io import fits
@@ -939,22 +938,19 @@ def _resolve_smitha2025_file_url(stellar_type: str) -> str:
     )
 
 
-def _verify_cached_smitha2025_file(path: Path, stellar_type: str) -> None:
-    """Validate one cached Smitha et al. file against released metadata."""
-
-    stellar_type = _normalize_smitha2025_stellar_type(stellar_type)
-    metadata = SMITHA2025_FILES[stellar_type]
+def _verify_cached_edmond_file(path, metadata, source):
+    """Check the published file size and MD5 of a cached spectral product."""
     actual_size = path.stat().st_size
     expected_size = int(metadata["filesize"])
     if actual_size != expected_size:
         raise ValueError(
-            f"Cached Smitha et al. (2025) file {path} has size {actual_size} "
+            f"Cached {source} file {path} has size {actual_size} "
             f"bytes; expected {expected_size}. Use overwrite=True to refresh it."
         )
     actual_md5 = pooch.file_hash(path, alg="md5")
     if actual_md5 != metadata["md5"]:
         raise ValueError(
-            f"Cached Smitha et al. (2025) file {path} failed its published MD5 "
+            f"Cached {source} file {path} failed its published MD5 "
             "checksum. Use overwrite=True to refresh it."
         )
 
@@ -1003,7 +999,7 @@ def download_smitha2025_spectra(
             local_path.unlink(missing_ok=True)
         elif local_path.exists():
             try:
-                _verify_cached_smitha2025_file(local_path, selected_type)
+                _verify_cached_edmond_file(local_path, metadata, "Smitha et al. (2025)")
             except ValueError as exc:
                 local_path.unlink(missing_ok=True)
                 raise ValueError(
@@ -1236,26 +1232,6 @@ def _resolve_kostogryz2026_file_url(filename: str) -> str:
     )
 
 
-def _verify_cached_kostogryz2026_file(path: Path) -> None:
-    """Validate one cached HDF5 product against the pinned V1.0 metadata."""
-
-    metadata = KOSTOGRYZ2026_RELEASE_FILES[path.name]
-    expected_size = int(metadata["filesize"])
-    actual_size = path.stat().st_size
-    if actual_size != expected_size:
-        raise ValueError(
-            f"Cached Kostogryz et al. (2026) file {path} has size "
-            f"{actual_size} bytes; expected {expected_size}. Use "
-            "overwrite=True to refresh it."
-        )
-    actual_md5 = pooch.file_hash(path, alg="md5")
-    if actual_md5 != metadata["md5"]:
-        raise ValueError(
-            f"Cached Kostogryz et al. (2026) file {path} failed its "
-            "published MD5 checksum. Use overwrite=True to refresh it."
-        )
-
-
 def download_kostogryz2026_spectra(
     model: str | None = None,
     metallicity: float = 0.0,
@@ -1299,7 +1275,7 @@ def download_kostogryz2026_spectra(
             local_path.unlink(missing_ok=True)
         elif local_path.exists():
             try:
-                _verify_cached_kostogryz2026_file(local_path)
+                _verify_cached_edmond_file(local_path, metadata, "Kostogryz et al. (2026)")
             except ValueError as exc:
                 local_path.unlink(missing_ok=True)
                 raise ValueError(
@@ -2296,14 +2272,33 @@ def download_file(remote_path, local_path, verbose=True):
         URL understood by :mod:`urllib.request`.
     local_path : str or path-like
         Destination filename. Its parent directory must already exist.
+        The new file replaces the destination after the transfer finishes.
+        If the response specifies a content length, the byte counts must match.
     verbose : bool, optional
         Print the remote URL before downloading.
     """
     if verbose:
         print(f"> Downloading {remote_path}")
-    with closing(urllib.request.urlopen(remote_path)) as r:
-        with open(local_path, "wb") as f:
-            shutil.copyfileobj(r, f)
+    destination = Path(local_path).resolve()
+    with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+        pending = Path(staging) / "download"
+        with closing(urllib.request.urlopen(remote_path)) as response, pending.open("wb") as out:
+            shutil.copyfileobj(response, out)
+            expected = response.headers.get("Content-Length")
+            if expected is not None and out.tell() != int(expected):
+                raise OSError(f"Incomplete download of {remote_path}: received {out.tell()} of {expected} bytes")
+        if destination.is_file():
+            shutil.copymode(destination, pending)
+        pending.replace(destination)
+
+
+_PHOENIX_FTP = "ftp://phoenix.astro.physik.uni-goettingen.de"
+_PHOENIX_FILENAME = "lte{:05.0f}-{:0.2f}{:+0.1f}.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits"
+
+
+def _phoenix_flux_url(ftp_url, filename):
+    metallicity_folder = "Z" + filename[13:17]
+    return f"{ftp_url.rstrip('/')}/HiResFITS/PHOENIX-ACES-AGSS-COND-2011/{metallicity_folder}/{filename}"
 
 
 def download_phoenix_grid(overwrite=False):
@@ -2321,25 +2316,12 @@ def download_phoenix_grid(overwrite=False):
     ``speclib``. Individual spectra are downloaded on demand by
     :meth:`speclib.Spectrum.from_grid`, which is usually preferable.
     """
-    # Define the remote and local paths
-    ftp_url = "ftp://phoenix.astro.physik.uni-goettingen.de"
     cache_dir = get_library_root() / "phoenix"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    fname_str = (
-        "lte{:05.0f}-{:0.2f}{:+0.1f}." + "PHOENIX-ACES-AGSS-COND-2011-HiRes.fits"
-    )
-
-    # Define the parameter space
-    param_combos = list(itertools.product(*GRID_POINTS["phoenix-aces"].values()))
-
-    # Iterate through the parameter space
-    for combo in param_combos:
-        fname = fname_str.format(*combo)
+    for combo in itertools.product(*GRID_POINTS["phoenix-aces"].values()):
+        fname = _PHOENIX_FILENAME.format(*combo)
         local_path = cache_dir / fname
-        feh_folder = "Z" + fname[13:17]
-        remote_path = os.path.join(
-            ftp_url, "HiResFITS/PHOENIX-ACES-AGSS-COND-2011", feh_folder, fname
-        )
+        remote_path = _phoenix_flux_url(_PHOENIX_FTP, fname)
         # If overwriting, just go ahead and download the file
         if overwrite:
             download_file(remote_path, local_path)
@@ -2404,9 +2386,6 @@ def download_newera_hsr_subset(
     3.5 (record 18108) and the additional-model catalog in record 17936.
     Sparse special models are included. Downloads follow inventory URLs.
     """
-    import os
-    import warnings
-
     metallicity_range = resolve_metallicity(
         metallicity_range, "newera-hsr", mh=mh_range,
         default=None, parameter="metallicity_range",
@@ -2565,10 +2544,7 @@ def load_flux_array(fname, cache_dir, ftp_url):
         flux = fits.getdata(flux_local_path)
     # If that doesn't work, download the remote file
     except FileNotFoundError:
-        feh_folder = "Z" + fname[13:17]
-        flux_remote_path = os.path.join(
-            ftp_url, "HiResFITS/PHOENIX-ACES-AGSS-COND-2011", feh_folder, fname
-        )
+        flux_remote_path = _phoenix_flux_url(ftp_url, fname)
         try:
             download_file(flux_remote_path, flux_local_path)
             flux = fits.getdata(flux_local_path)

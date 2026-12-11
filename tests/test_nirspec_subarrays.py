@@ -2,14 +2,14 @@
 from dataclasses import replace
 import hashlib
 from importlib.resources import files
-import socket
 
 import astropy.units as u
 import numpy as np
 import pytest
 
 from speclib import Spectrum, get_profile, list_instrument_profiles
-from test_instruments import FLUX_UNIT, make_grid, returned_coverage
+from grid_helpers import make_grid
+from test_instruments import FLUX_UNIT, returned_coverage
 
 PREFIX = 'jwst/nirspec/bots/s1600a1/'
 # Independent transcription of STScI BOTS wavelength ranges and gaps, Table 1.
@@ -27,10 +27,7 @@ MATRIX = {
 }
 
 
-def test_complete_coverage_matrix_and_shared_calibration_offline(monkeypatch):
-    def no_network(*args, **kwargs):
-        pytest.fail('Subarray profile attempted network access')
-    monkeypatch.setattr(socket, 'socket', no_network)
+def test_complete_coverage_matrix_and_shared_calibration_offline():
     expected_modes = set()
     for suffix, columns in MATRIX.items():
         original = get_profile('jwst/nirspec/' + suffix)

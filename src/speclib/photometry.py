@@ -9,8 +9,8 @@ import numpy as np
 from ._coverage import interval_membership
 from ._metallicity import UNSET, MetallicityGridMetadata, resolve_metallicity
 from ._svo import FLAM, load_snapshot
-from .core import BinnedSpectrum, Spectrum, _clip_bounds_to_grid, _retrieve_grid_flux
-from .utils import _UnavailableModel, _normalize_model_grid, _source_identity
+from .core import BinnedSpectrum, Spectrum, _select_grid_axis, _retrieve_grid_flux
+from .utils import GRID_POINTS, _UnavailableModel, _normalize_model_grid, _source_identity
 
 __all__ = ["Filter", "SED", "SEDGrid", "apply_filter", "mag_to_flux"]
 
@@ -246,44 +246,19 @@ class SEDGrid(MetallicityGridMetadata):
         if filters is None:
             raise TypeError("filters is required")
 
-        if self.model_grid == "phoenix-aces":
-            # Grid of effective temperatures
-            grid_teffs = np.append(
-                np.arange(2300, 7100, 100), np.arange(7200, 12200, 200)
-            )
-
-            # Grid of surface gravities
-            grid_loggs = np.arange(0.0, 6.5, 0.5)
-
-            # Grid of metallicities
-            grid_metallicities = np.array([-4.0, -3.0, -2.0, -1.5, -1.0, -0.5, -0.0, +0.5, +1.0])
-        else:
+        if self.model_grid != "phoenix-aces":
             raise NotImplementedError(
                 f'"{self.model_grid}" model grid not found. '
                 + "Only PHOENIX-ACES (phoenix-aces) is currently supported."
             )
 
-        # Then ensure that the bounds given are valid.
-        self.teff_bds = _clip_bounds_to_grid(teff_bds, grid_teffs, "teff_bds")
-        self.logg_bds = _clip_bounds_to_grid(logg_bds, grid_loggs, "logg_bds")
-        self.metallicity_bds = _clip_bounds_to_grid(metallicity_bds, grid_metallicities, "metallicity_bds")
-
-        # Define the values covered in the grid
-        subset = np.logical_and(
-            grid_teffs >= self.teff_bds[0], grid_teffs <= self.teff_bds[1]
+        axes = GRID_POINTS[self.model_grid]
+        self.grid_metallicities = axes["grid_metallicities"].copy()
+        self.teff_bds, self.teffs = _select_grid_axis(teff_bds, axes["grid_teffs"], "teff_bds")
+        self.logg_bds, self.loggs = _select_grid_axis(logg_bds, axes["grid_loggs"], "logg_bds")
+        self.metallicity_bds, self.metallicities = _select_grid_axis(
+            metallicity_bds, self.grid_metallicities, "metallicity_bds"
         )
-        self.teffs = grid_teffs[subset]
-
-        subset = np.logical_and(
-            grid_loggs >= self.logg_bds[0], grid_loggs <= self.logg_bds[1]
-        )
-        self.loggs = grid_loggs[subset]
-
-        subset = np.logical_and(
-            grid_metallicities >= self.metallicity_bds[0], grid_metallicities <= self.metallicity_bds[1]
-        )
-        self.metallicities = grid_metallicities[subset]
-        self.grid_metallicities = grid_metallicities
         self._set_metallicity_metadata()
 
         filters = tuple(filters)

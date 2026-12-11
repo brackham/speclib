@@ -7,7 +7,8 @@ import astropy.units as u
 from astropy.nddata import StdDevUncertainty
 import numpy as np
 import pytest
-from scipy.interpolate import NearestNDInterpolator
+
+from grid_helpers import make_grid
 
 from speclib import (InstrumentProfile, Spectrum, SpectralGrid,
                      get_profile)
@@ -57,21 +58,6 @@ def spectrum():
         flux += 100 * np.exp(-.5 * ((wave - center) / .00012)**2)
     return Spectrum(spectral_axis=wave * u.um, flux=flux * FLUX_UNIT,
                     meta={'nested': {'values': [1, 2]}})
-
-
-def make_grid(spectrum):
-    grid = SpectralGrid.__new__(SpectralGrid)
-    grid.model_grid = 'phoenix-aces'
-    grid.wavelength = spectrum.wavelength.copy()
-    grid.unit = spectrum.flux.unit
-    grid.points = np.array([[3000., 4., 0.], [3100., 4., 0.]])
-    grid.teffs, grid.loggs, grid.metallicities = np.array([3000., 3100.]), np.array([4.]), np.array([0.])
-    grid.teff_bds, grid.logg_bds, grid.metallicity_bds = (3000., 3100.), (4., 4.), (0., 0.)
-    grid.fluxes = {3000.: {4.: {0.: spectrum.flux.copy()}}, 3100.: {4.: {0.: 2 * spectrum.flux}}}
-    grid.data = np.vstack([spectrum.flux.value, 2 * spectrum.flux.value])
-    grid.meta = {'nested': {'values': [1, 2]}}
-    grid.interpolator = NearestNDInterpolator(grid.points, grid.data)
-    return grid
 
 
 @pytest.mark.parametrize('changes', [
@@ -213,6 +199,53 @@ def test_grid_matches_spectrum_without_mutation(profile, spectrum, sampling):
     np.testing.assert_array_equal(grid.fluxes[3000.][4.][0.].value, original[0])
     assert grid.points[0, 0] == 3000
     assert grid.meta['nested']['values'] == [1, 2]
+
+
+@pytest.mark.parametrize("mode,sampling", [
+    ("jwst/miri/lrs/slitless/slitlessprism", "native"),
+    ("jwst/miri/lrs/slitless/slitlessprism", "explicit"),
+    ("jwst/miri/lrs/slitless/slitlessprism", "generated"),
+    ("jwst/nircam/tsgrism/modulea/grismr/f277w", "native"),
+    ("jwst/nircam/tsgrism/modulea/grismr/f322w2", "explicit"),
+    ("jwst/nircam/tsgrism/modulea/grismr/f444w", "generated"),
+])
+def test_slitless_spectrum_and_grid_sampling(mode, sampling):
+    profile = get_profile(mode)
+    lo, hi = profile.valid_intervals[0].to_value(u.um)
+    # The line-width tests use finer sources. This smooth spectrum needs
+    # only a few samples per resolution element to check sampling and copies.
+    if mode.startswith("jwst/miri/"):
+        wave = np.linspace(5., 14., 4501)
+    else:
+        wave = np.linspace(2.37, 5.12, 11001)
+    flux = 1. + 0.1 * np.sin(10 * wave)
+    source = Spectrum(spectral_axis=wave * u.um, flux=flux * FLUX_UNIT,
+                      meta={"nested": {"values": [1]}})
+    grid = make_grid(source)
+    centers = (lo + np.linspace(.05, .95, 121) * (hi - lo)) * u.um
+    options = {"native": {}, "explicit": {"wavelength": centers},
+               "generated": {"samples_per_resolution_element": 5}}[sampling]
+    result = source.observed_by(profile, **options)
+    observed = grid.observed_by(profile, **options)
+    assert type(result) is Spectrum and type(observed) is SpectralGrid
+    np.testing.assert_allclose(observed.data[0], result.flux.value, rtol=1e-12, atol=0)
+    coverage = returned_coverage(profile, options)
+    for obj in (result, observed):
+        np.testing.assert_allclose(obj.valid_intervals, coverage, rtol=1e-14, atol=0)
+        assert obj.meta["instrument_profile"]["mode"] == profile.mode
+    if sampling == "native":
+        np.testing.assert_array_equal(result.wavelength, source.wavelength[
+            (wave.round(12) >= lo) & (wave.round(12) <= hi)])
+    elif sampling == "explicit":
+        np.testing.assert_array_equal(result.wavelength, centers)
+    else:
+        x = result.wavelength.to_value(u.um)
+        steps = x[:-1] / (5 * profile.resolving_power_at(x[:-1] * u.um))
+        np.testing.assert_allclose(np.diff(x), steps, rtol=1e-11, atol=0)
+
+    extracted = observed.get_spectrum(3050., 4., 0.)
+    np.testing.assert_allclose(extracted.flux.value, 1.5 * result.flux.value, rtol=1e-12, atol=0)
+    np.testing.assert_allclose(extracted.valid_intervals, coverage, rtol=1e-14, atol=0)
 
 
 @pytest.fixture(scope='module')

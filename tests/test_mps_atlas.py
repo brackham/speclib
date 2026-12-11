@@ -474,7 +474,7 @@ def test_mps_atlas_interpolation_rejects_incompatible_wavelengths(
     utils._MPS_ATLAS_WAVELENGTH_PLAN_CACHE.clear()
     utils.set_library_root(tmp_path)
     try:
-        with pytest.raises(ValueError, match="do not share a wavelength grid"):
+        with pytest.raises(ValueError, match="do not share a wavelength"):
             Spectrum.from_grid(
                 3550.0, 3.25, 0.05, model_grid="mps-atlas-set1"
             )
