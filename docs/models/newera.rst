@@ -148,14 +148,10 @@ For reduced grids, interpolation fixes ``alpha`` and is trilinear in
 Teff, log g, and metallicity when all corners exist. ``Spectrum.from_grid``
 loads the required native models on the regular backbone
 and raises ``ValueError`` if a corner is missing. Special temperatures remain
-available by exact lookup. In a ``SpectralGrid``, a missing corner falls back to
-nearest-neighbor evaluation.
-
-Exact native retrieval retains the one-decimal metallicity filename lookup
-(including ``Z-0.0`` for solar metallicity). When ``interpolate=False``, the
-loader uses requested-plane lookup and independent-axis nearest selection;
-an unavailable rounded metallicity file can raise
-``FileNotFoundError``.
+available by exact lookup. Grid retrieval also requires all interpolation
+corners. To select the nearest available model, pass ``interpolate=False``.
+The native one-decimal metallicity labels (including ``Z-0.0`` for solar)
+remain part of exact lookup and cache naming.
 
 Metallicities outside the supported interpolation range raise
 ``FileNotFoundError`` unless the one-decimal lookup selects an exact native

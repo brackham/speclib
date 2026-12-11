@@ -116,8 +116,7 @@ physical flux of zero. ``valid_intervals`` covers only modeled bins, so it never
 spans unsupported regions or detector gaps, and
 ``meta["instrument_profile"]["requested_bins"]`` and ``["valid_bins"]`` record
 the counts. If no bin is supported, ``ValueError`` is raised instead of an
-all-``NaN`` result. The default may change to ``"nan"`` before the first stable
-release.
+all-``NaN`` result.
 
 A bin is supported only if its complete implicit resampling bin lies in one
 profile interval (extended coverage included), not across a detector gap, and

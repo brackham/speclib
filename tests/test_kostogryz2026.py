@@ -384,10 +384,12 @@ def test_grid_data_units_values_metadata_indexing_and_iteration(kostogryz_cache)
     assert np.all(np.diff(grid.wavelength) > 0 * u.AA)
     assert grid.wavelength[0].to_value(u.AA) == pytest.approx(2005.0003)
     assert grid.wavelength[-1].to_value(u.AA) == pytest.approx(99800.014)
-    assert grid[0] is grid.at_mu(0.1)
-    assert grid[-1] is grid.at_mu(1.0 * u.dimensionless_unscaled)
-    assert grid[2:4] == grid.spectra[2:4]
-    assert tuple(iter(grid)) == grid.spectra
+    for chosen in (grid[0], grid.at_mu(0.1), grid.spectra[0], next(iter(grid)), grid[:1][0]):
+        chosen.intensity[0] *= 0
+        chosen.meta["mu"] = -1
+        assert grid[0].meta["mu"] == 0.1
+    np.testing.assert_array_equal(grid[-1].intensity, grid.at_mu(1.0 * u.one).intensity)
+    assert [spec.meta["mu"] for spec in grid[2:4]] == list(grid.mu[2:4])
     assert grid.at_mu(0.1).intensity[0].value == pytest.approx(
         370178759221.13745
     )

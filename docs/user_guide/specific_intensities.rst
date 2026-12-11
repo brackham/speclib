@@ -28,7 +28,7 @@ Loading and selecting a disk position
    spec = grid.at_mu(0.5)
 
 ``grid.mu`` lists the available disk positions. ``at_mu`` requires an exact
-native value.
+native value. Selection, indexing and iteration return independent spectra.
 
 Working with a spectrum
 -----------------------

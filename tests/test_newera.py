@@ -143,8 +143,8 @@ def test_download_reuses_historical_archive(tmp_path, monkeypatch, selector):
 
     monkeypatch.setattr(utils.pooch, "retrieve", unexpected_download)
     assert utils.download_newera_grid(selector, library_root=tmp_path) == directory
-    with pytest.warns(DeprecationWarning, match=f"'{old}'.*'{selector}'"):
-        assert utils.download_newera_grid(old, library_root=tmp_path) == directory
+    with pytest.raises(ValueError, match=f"'{old}'.*'{selector}'"):
+        utils.download_newera_grid(old, library_root=tmp_path)
 
 
 @pytest.mark.filterwarnings("error:Python 3.14 will.*filter extracted tar archives:DeprecationWarning")
@@ -250,10 +250,8 @@ def test_reduced_nearest_lookup_unchanged(reduced_cube):
     )
     assert spectrum.meta["teff"] == 3500
     assert spectrum.meta["logg"] == 4.0
-    # Keep the historical failure for an unavailable rounded plane when the
-    # caller disables interpolation; this fix changes only interpolation.
-    with pytest.raises(FileNotFoundError, match="Z-0.2.txt"):
-        Spectrum.from_grid(3550, 4.25, -0.25, model_grid=selector, interpolate=False)
+    nearest = Spectrum.from_grid(3550, 4.25, -0.25, model_grid=selector, interpolate=False)
+    assert (nearest.meta["teff"], nearest.meta["logg"], nearest.meta["metallicity"]) == (3500, 4., -.5)
 
 
 @pytest.mark.parametrize("coordinates", [
@@ -336,7 +334,7 @@ def test_reduced_rounded_endpoint_requires_exact_native_model(
 def test_reduced_failed_alpha_lookup_warns(reduced_cube, interpolate):
     selector, _, _, extractions = reduced_cube
     with pytest.warns(UserWarning, match="Alpha-enhanced models.*not yet supported") as records:
-        with pytest.raises(FileNotFoundError, match="alpha=0.2"):
+        with pytest.raises(FileNotFoundError if interpolate else ValueError, match="alpha=0.2"):
             Spectrum.from_grid(
                 3500, 4.0, 0.0, alpha=0.2, model_grid=selector,
                 interpolate=interpolate,
@@ -616,6 +614,10 @@ def test_regular_grid_does_not_promote_specials_or_missing_tuples(reduced_header
     grid = SpectralGrid((3300, 3400), (4.5, 5.0), (0.0, 0.0), model_grid=selector)
     np.testing.assert_array_equal(grid.teffs, [3300, 3400])
     np.testing.assert_array_equal(grid.points, [[3300, 5.0, 0.0], [3400, 4.5, 0.0]])
+    with pytest.raises(ValueError, match="required corner"):
+        grid.get_flux(3350, 4.75, 0.)
+    nearest = grid.get_spectrum(3350, 4.75, 0., interpolate=False)
+    assert (nearest.meta["teff"], nearest.meta["logg"]) == (3300, 5.)
     assert 3350 not in grid.fluxes
 
 
