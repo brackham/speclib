@@ -104,7 +104,10 @@ filter order. Unavailable wavelength or width metadata appears as NaN in
 these arrays. ``filter_provenance`` identifies each input snapshot, including
 repeated bands. ``SED.from_grid`` accepts the model selections of
 :meth:`speclib.Spectrum.from_grid`. :class:`~speclib.SEDGrid` precomputes
-and trilinearly interpolates PHOENIX-ACES photometry.
+and trilinearly interpolates PHOENIX-ACES photometry. Use ``get_flux()``
+to retrieve independent band flux densities in filter order. For an SED
+from a supplied spectrum, unknown library identity is ``None``. An explicit
+``model_grid`` label must agree with any recorded source identity.
 
 Reproduce an observation offline
 --------------------------------

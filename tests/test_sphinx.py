@@ -296,9 +296,9 @@ def test_binned_sphinx_grid_uses_only_actual_sparse_combinations(tmp_path):
         utils.set_library_root(None)
 
     assert grid.points.shape == (2, 3)
-    exact = grid.get_spectrum(3000.0, 4.0, 0.0)
-    nearest = grid.get_spectrum(3050.0, 4.25, 0.0, interpolate=False)
+    exact = grid.get_flux(3000.0, 4.0, 0.0)
+    nearest = grid.get_flux(3050.0, 4.25, 0.0, interpolate=False)
     assert exact.shape == (2,)
     assert nearest.shape == (2,)
     with pytest.raises(ValueError, match="lacks a required corner"):
-        grid.get_spectrum(3050.0, 4.25, 0.0, interpolate=True)
+        grid.get_flux(3050.0, 4.25, 0.0, interpolate=True)

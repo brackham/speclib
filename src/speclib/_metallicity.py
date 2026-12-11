@@ -3,8 +3,6 @@
 Numeric values are passed through unchanged. No abundance conversion is made.
 """
 
-import warnings
-
 
 class _Unspecified:
     def __repr__(self):
@@ -53,14 +51,12 @@ def resolve_metallicity(
     mh=UNSET,
     default=UNSET,
     parameter="metallicity",
-    storage_aliases=None,
 ):
     """Resolve exactly one input; only UNSET represents an omitted argument."""
     suffix = parameter.removeprefix("metallicity")
     inputs = {parameter: metallicity, f"mh{suffix}": mh}
     if not suffix:
         inputs["feh"] = feh
-    inputs.update(storage_aliases or {})
     supplied = {name: value for name, value in inputs.items() if value is not UNSET}
     if len(supplied) > 1:
         raise ValueError(
@@ -101,13 +97,6 @@ def resolve_metallicity(
             f"PHOENIX-ACES ([Fe/H]). Use `metallicity=`{alternative} instead. "
             "Speclib does not convert between [Fe/H] and [M/H]."
         )
-    elif name in (storage_aliases or {}):
-        warnings.warn(
-            f"`{name}` is deprecated; use `{parameter}=` for native [M/H]. "
-            "The numeric value is unchanged; no abundance conversion is performed.",
-            DeprecationWarning,
-            stacklevel=3,
-        )
     return value
 
 
@@ -116,7 +105,7 @@ class MetallicityGridMetadata:
 
     def _set_metallicity_metadata(self):
         if self.model_grid in LEGACY_METALLICITY_SELECTORS:
-            self.meta = {}
+            self.meta = {"source_library": self.model_grid}
             return
         self.metallicity_type = METALLICITY_TYPES[self.model_grid]
         self.meta = {

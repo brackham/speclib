@@ -39,6 +39,7 @@ def test_interpolated_vs_nearest_spectrum_differ(spectral_grid):
     assert not np.allclose(spec_interp.value, spec_nearest.value)
 
 
+
 def test_binned_grid_get_spectrum_nearest_off_grid(spectral_grid):
     center = np.linspace(1.0, 2.0, 6) * u.micron
     width = np.full_like(center, fill_value=(center[1] - center[0]))
@@ -54,10 +55,15 @@ def test_binned_grid_get_spectrum_nearest_off_grid(spectral_grid):
         wavelength=spectral_grid.wavelength,
     )
 
-    spec_interp = grid.get_spectrum(3000, 4.25, 0.0, interpolate=True)
-    spec_nearest = grid.get_spectrum(3000, 4.25, 0.0, interpolate=False)
+    spec_interp = grid.get_flux(3000, 4.25, 0.0, interpolate=True)
+    spec_nearest = grid.get_flux(3000, 4.25, 0.0, interpolate=False)
 
     assert not np.allclose(spec_interp.value, spec_nearest.value)
+    with pytest.warns(DeprecationWarning, match="get_flux"):
+        old = grid.get_spectrum(3000, 4.25, 0., interpolate=False)
+    np.testing.assert_array_equal(old, spec_nearest)
+    old[:] = 0 * old.unit
+    np.testing.assert_array_equal(grid.get_flux(3000, 4.25, 0., interpolate=False), spec_nearest)
 
 
 def test_grid_flux_and_spectrum_retrieval(spectral_grid):
@@ -136,7 +142,7 @@ def mock_newera_grid(monkeypatch):
     def fake_load_wave(teff, logg, metallicity, alpha=0.0, grid_name="newera-jwst"):
         assert grid_name == "newera-jwst"
         if teff not in teffs or logg not in loggs or metallicity not in metallicities:
-            raise ValueError("No matching native spectrum")
+            raise utils._UnavailableModel("No matching native spectrum")
         return wavelength.copy()
 
     def fake_load_flux(teff, logg, metallicity, alpha=0.0, grid_name="newera-jwst"):
@@ -152,6 +158,11 @@ def mock_newera_grid(monkeypatch):
         lambda ff, aa, name, points, **kw:
         (set(points) | {kw.get("exact_point")}) & native_points,
     )
+
+    def nearest_model(name, alpha, query, axes):
+        return tuple(utils.nearest(axis, value) for axis, value in zip(axes, query))
+
+    monkeypatch.setattr(utils, "_nearest_reduced_model", nearest_model)
 
     return {
         "teffs": teffs,
@@ -216,13 +227,13 @@ def test_newera_spectral_grid_respects_interpolate_flag(mock_newera_grid):
     (7030, 5.0, 7000**2 + 0.15 * (7200**2 - 7000**2)),
     (7170, 5.0, 7000**2 + 0.85 * (7200**2 - 7000**2)),
     (7000, 4.25, 7000**2),
-    (6700, 5.0, 6800**2),
-    (7500, 5.0, 7400**2),
+    (6700, 5.0, None),
+    (7500, 5.0, None),
 ])
 def test_from_grid_nonuniform_bounds(
     monkeypatch, selector, teff, logg, expected_temperature_flux
 ):
-    """Exercise bracketing, fixed axes, and existing endpoint clamping."""
+    """Exercise bracketing, fixed axes, and out-of-range errors."""
     teffs = np.array([6800, 6900, 7000, 7200, 7400])
     loggs = np.array([4.0, 5.0])
     metallicities = np.array([-0.5, 0.0])
@@ -235,7 +246,7 @@ def test_from_grid_nonuniform_bounds(
 
     def load_wave(tt, gg, ff, alpha=0.0, grid_name=selector):
         if tt not in teffs or gg not in loggs or ff not in metallicities:
-            raise ValueError("No matching native spectrum")
+            raise utils._UnavailableModel("No matching native spectrum")
         return np.array([980.0, 990.0, 1000.0])
 
     def load_flux(tt, gg, ff, alpha=0.0, grid_name=selector):
@@ -251,6 +262,10 @@ def test_from_grid_nonuniform_bounds(
         lambda ff, aa, name, points, **kw:
         (set(points) | {kw.get("exact_point")}) & native_points,
     )
+    if expected_temperature_flux is None:
+        with pytest.raises(ValueError, match="outside"):
+            Spectrum.from_grid(teff, logg, 0.0, model_grid=selector)
+        return
     spectrum = Spectrum.from_grid(teff, logg, 0.0, model_grid=selector)
     np.testing.assert_allclose(
         spectrum.flux.to_value(u.W / (u.m**2 * u.nm)),
@@ -259,12 +274,40 @@ def test_from_grid_nonuniform_bounds(
 
 
 @pytest.mark.parametrize("grid_class", (SpectralGrid, BinnedSpectralGrid))
-def test_grid_alias_warns_once_and_records_source(grid_class):
+def test_removed_grid_alias_rejects_before_loading(grid_class):
     options = {}
     if grid_class is BinnedSpectralGrid:
         options = {"center": [1.5] * u.micron, "width": [0.2] * u.micron}
-    with pytest.warns(DeprecationWarning, match="'sphinx'.*'sphinx-i'") as caught:
-        grid = grid_class((3000, 3000), (4., 4.5), mh_bds=(0., 0.),
-                          model_grid="sphinx", co_ratio=0.5, **options)
-    assert len(caught) == 1
-    assert grid.model_grid == grid.meta["source_library"] == "sphinx-i"
+    with pytest.raises(ValueError, match="'sphinx'.*'sphinx-i'"):
+        grid_class((3000, 3000), (4., 4.5), mh_bds=(0., 0.),
+                   model_grid="sphinx", co_ratio=0.5, **options)
+
+
+def test_retrieval_detaches_native_flux_and_records_actual_parameters(spectral_grid):
+    grid = spectral_grid
+    for interpolate, logg in ((True, 4.25), (False, 4.0)):
+        point = (3000., 4.25, 0.)
+        spectrum = grid.get_spectrum(*point, interpolate=interpolate)
+        assert spectrum.meta["logg"] == logg
+        assert spectrum.meta["co_ratio"] == 0.5
+        assert spectrum.meta["metallicity"] == 0.
+        flux = grid.get_flux(*point, interpolate=interpolate)
+        flux[:] = 0 * flux.unit
+        np.testing.assert_array_equal(grid.get_flux(*point, interpolate=interpolate), spectrum.flux)
+
+
+def test_one_sided_library_crop_and_axis_ownership():
+    options = dict(model_grid="sphinx-i", co_ratio=0.5)
+    spec = Spectrum.from_grid(3000, 4., 0., **options)
+    crop = Spectrum.from_grid(3000, 4., 0., wl_min=spec.wavelength[1], **options)
+    np.testing.assert_array_equal(crop.wavelength, spec.wavelength[1:])
+    assert not np.shares_memory(spec.grid_teffs, crop.grid_teffs)
+    # A different library selection must not replace another instance's axes.
+    with pytest.raises(FileNotFoundError):
+        Spectrum.from_grid(1000., 3., 0., model_grid="drift-phoenix")
+    np.testing.assert_array_equal(spec.grid_teffs, [3000.])
+
+
+def test_inapplicable_physical_selection_before_io():
+    with pytest.raises(ValueError, match="co_ratio"):
+        Spectrum.from_grid(4000, 4.5, co_ratio=.5)

@@ -510,7 +510,7 @@ def test_mps_atlas_spectral_and_binned_grids(mps_atlas_cache):
         model_grid="mps-atlas-set1",
     )
     assert binned.model_set == "set1"
-    assert binned.get_spectrum(3550.0, 3.25, 0.05).shape == (2,)
+    assert binned.get_flux(3550.0, 3.25, 0.05).shape == (2,)
 
 
 def test_mps_atlas_cache_root_override_and_invalid_requests(

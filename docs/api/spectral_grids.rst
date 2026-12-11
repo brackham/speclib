@@ -16,8 +16,8 @@ including wavelength, flux, instrument provenance and coverage metadata.
 BinnedSpectralGrid
 ------------------
 
-``get_spectrum()`` returns a flux quantity; the grid stores the explicit
+``get_flux()`` returns independent flux densities aligned with the explicit
 bin centers and widths.
 
 .. autoclass:: BinnedSpectralGrid
-   :members: get_spectrum
+   :members: get_flux, get_spectrum

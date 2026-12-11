@@ -69,8 +69,7 @@ No [Fe/H]-to-[M/H] conversion is performed.
 Use ``metallicity_bds`` for grid constructors and ``metallicity_range`` for
 ``utils.download_newera_hsr_subset``. ``mh_bds``/``mh_range`` are native aliases
 on [M/H] grids. Mixing range/bounds forms also raises ``ValueError``.
-The NewEra helpers' old ``z``/``zscale`` storage-name keywords are deprecated
-aliases of ``metallicity``.
+Replace the removed NewEra keywords ``z`` and ``zscale`` with ``metallicity``.
 
 Returned spectra expose ``meta["metallicity"]`` and
 ``meta["metallicity_type"]``. The numeric coordinate describes the selected
@@ -105,10 +104,8 @@ Additional accepted selectors
 ``Spectrum.from_grid`` also accepts ``drift-phoenix`` and ``nextgen-solar`` as
 compatibility paths that require users to arrange their caches.
 
-During beta, the former selectors ``phoenix``, ``sphinx``, and ``newera``
-emit a ``DeprecationWarning``. Use ``phoenix-aces`` (the default),
-``sphinx-i``, and ``newera-hsr``, respectively. For the reduced NewEra
-products, replace the underscore in ``newera_gaia``, ``newera_jwst``,
-or ``newera_lowres`` with a hyphen. Both spellings use the existing cache
-and record the canonical selector in ``model_grid`` and
-``meta["source_library"]``.
+To migrate beta scripts, replace ``phoenix``, ``sphinx``, and ``newera`` with
+``phoenix-aces``, ``sphinx-i``, and ``newera-hsr``. Replace ``newera_gaia``,
+``newera_jwst``, and ``newera_lowres`` with their hyphenated spellings.
+Existing files stay in their original cache directories. Previously saved
+library labels are recognized when reading spectrum metadata.

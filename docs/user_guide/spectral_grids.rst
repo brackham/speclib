@@ -72,9 +72,8 @@ Binned grids
 ------------
 
 :class:`~speclib.BinnedSpectralGrid` precomputes explicit bins for each model.
-Its ``get_spectrum()`` returns a flux quantity; centers and widths belong to
-the grid. Constructor bounds must lie within the library's parameter range;
-out-of-range bounds can fail during loading. Prefer ``SpectralGrid`` unless
+Its ``get_flux()`` returns an independent flux quantity. Centers and widths
+belong to the grid. Constructor bounds follow the same rules as ``SpectralGrid``. Prefer ``SpectralGrid`` unless
 precomputed bins save substantial repeated work.
 
 The :doc:`spectral-grids notebook <../tutorials/spectral_grids>` compares

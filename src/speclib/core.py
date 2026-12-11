@@ -18,6 +18,7 @@ import synphot as sp
 from ._metallicity import (
     UNSET,
     METALLICITY_TYPES,
+    LEGACY_METALLICITY_SELECTORS,
     MetallicityGridMetadata,
     resolve_metallicity,
     reject_grid_metallicity_keywords,
@@ -51,6 +52,13 @@ _ESTIMATED_BYTES_PER_TEMPORARY_POINT = 8 * np.dtype(float).itemsize
 _VARIABLE_KERNEL_RADIUS_SIGMA = 4.0
 _ESTIMATED_BYTES_PER_SPARSE_NONZERO = 24
 _MAX_VARIABLE_KERNEL_NONZEROS = 20_000_000
+
+
+def _validate_model_options(model_grid, co_ratio, alpha):
+    if co_ratio is not None and model_grid not in ("sphinx-i", "sphinx-ii"):
+        raise ValueError("co_ratio applies only to the SPHINX grids")
+    if alpha != 0.0 and not model_grid.startswith("newera-"):
+        raise ValueError(f"{model_grid} has no selectable alpha-enhancement axis")
 
 
 def _sphinx_grid_slice(co_ratio):
@@ -131,6 +139,7 @@ def _select_newera_reduced_models(teff, logg, metallicity, alpha, grid_name, axe
                 f"[{np.min(metallicities)}, {np.max(metallicities)}]"
             )
 
+        _require_bracket((teff, logg, metallicity), axes, grid_name)
         for ff in bounds[2]:
             if ff not in available:
                 available[ff] = utils._find_newera_reduced_native_points(
@@ -139,7 +148,7 @@ def _select_newera_reduced_models(teff, logg, metallicity, alpha, grid_name, axe
             for tt in bounds[0]:
                 for gg in bounds[1]:
                     if (tt, gg) not in available[ff]:
-                        raise ValueError(
+                        raise utils._UnavailableModel(
                             f"Cannot interpolate {grid_name}: missing native "
                             f"corner Teff={tt}, logg={gg}, "
                             f"metallicity={ff}, alpha={alpha}"
@@ -153,8 +162,21 @@ def _select_newera_reduced_models(teff, logg, metallicity, alpha, grid_name, axe
     return None, bounds
 
 
-def _nearest_available_index(points, requested):
-    """Return the nearest actual grid combination in grid-step units."""
+def _require_bracket(query, axes, family):
+    for name, value, axis in zip(("teff", "logg", "metallicity"), query, axes):
+        if not axis.min() <= value <= axis.max():
+            raise ValueError(f"Cannot interpolate {family}: {name}={value} outside "
+                             f"[{axis.min()}, {axis.max()}]")
+
+
+def _common_axis(previous, current, family):
+    if previous is not None and not np.array_equal(previous, current):
+        raise ValueError(f"{family} spectra do not share a wavelength axis")
+    return current
+
+
+def _grid_distances(points, requested):
+    """Squared distances in typical grid-step units."""
 
     scales = []
     for axis in range(3):
@@ -164,7 +186,100 @@ def _nearest_available_index(points, requested):
         ((points - np.asarray(requested, dtype=float)) / np.asarray(scales)) ** 2,
         axis=1,
     )
-    return int(np.argmin(distances))
+    return distances
+
+
+def _nearest_available_index(points, requested):
+    return int(np.argmin(_grid_distances(points, requested)))
+
+
+def _clip_bounds_to_grid(
+    bounds,
+    grid_values: np.ndarray,
+    param_name: str,
+) -> tuple[float, float]:
+    """Clip the requested bounds to the available grid range.
+
+    Parameters
+    ----------
+    bounds : iterable
+        Two-element sequence specifying the requested lower and upper bound.
+    grid_values : `numpy.ndarray`
+        The discrete grid values available for the parameter.
+    param_name : str
+        Name of the parameter, used in warning messages.
+
+    Returns
+    -------
+    tuple of float
+        The bounds snapped to valid grid values.
+    """
+
+    values = np.asarray(bounds, dtype=float)
+    if values.shape != (2,) or not np.all(np.isfinite(values)):
+        raise ValueError(f"{param_name} must contain exactly two bounds with finite values.")
+
+    lower = float(values[0])
+    upper = float(values[1])
+    if lower > upper:
+        raise ValueError(
+            f"{param_name} lower bound {lower} exceeds upper bound {upper}."
+        )
+
+    grid_min = float(np.min(grid_values))
+    grid_max = float(np.max(grid_values))
+
+    clipped_lower = float(np.clip(lower, grid_min, grid_max))
+    clipped_upper = float(np.clip(upper, grid_min, grid_max))
+
+    lower_candidates = grid_values[grid_values <= clipped_lower]
+    if lower_candidates.size:
+        aligned_lower = float(lower_candidates.max())
+    else:
+        aligned_lower = grid_min
+
+    upper_candidates = grid_values[grid_values >= clipped_upper]
+    if upper_candidates.size:
+        aligned_upper = float(upper_candidates.min())
+    else:
+        aligned_upper = grid_max
+
+    clipped_bounds = (aligned_lower, aligned_upper)
+
+    if clipped_lower != lower or clipped_upper != upper:
+        warnings.warn(
+            f"{param_name} {(lower, upper)} truncated to valid range {clipped_bounds}",
+            UserWarning,
+        )
+
+    return clipped_bounds
+
+
+def _retrieve_grid_flux(grid, query, interpolate):
+    """Resolve a loaded point or all necessary corners and detach its flux."""
+    for name, value in zip(("teff", "logg", "metallicity"), query):
+        lower, upper = getattr(grid, name + "_bds")
+        if not lower <= value <= upper:
+            raise ValueError(f"Input {name}={value} is out of grid range [{lower}, {upper}]")
+
+    if not grid.points.size:
+        raise ValueError(f"{grid.model_grid} grid contains no spectra")
+    if not interpolate:
+        query = tuple(grid.points[_nearest_available_index(grid.points, query)])
+        teff, logg, metallicity = query
+        flux = grid.fluxes[teff][logg][metallicity]
+    else:
+        axes = grid.teffs, grid.loggs, grid.metallicities
+        try:
+            flux = utils.trilinear_interpolate(grid.fluxes, axes, query)
+        except KeyError as exc:
+            corners = product(*[np.unique(_flanking_values(axis, value))
+                                for axis, value in zip(axes, query)])
+            missing = next((t, g, m) for t, g, m in corners
+                           if m not in grid.fluxes.get(t, {}).get(g, {}))
+            raise ValueError(f"{grid.model_grid} selected set lacks a required corner "
+                             f"{missing} for interpolation at {query}") from exc
+    return query, flux.copy()
 
 
 def _bounded_models(points, teff_bds, logg_bds, metallicity_bds):
@@ -1233,6 +1348,19 @@ def _check_instrument_source_resolution(metadata, profile, model_grid=None, expl
             )
 
 
+def _resampled_density(spectrum, wavelength):
+    """Apply the validated synphot quadrature on ascending bin centers."""
+    wave = spectrum.wavelength.to(u.AA)
+    source = sp.spectrum.SourceSpectrum(
+        sp.models.Empirical1D, points=wave, lookup_table=spectrum.flux.value, keep_neg=True
+    )
+    band = sp.spectrum.SpectralElement(
+        sp.models.Empirical1D, points=wave, lookup_table=np.ones(wave.size) * u.one
+    )
+    obs = sp.observation.Observation(source, band, binset=wavelength.to(u.AA))
+    return obs.binflux.value * spectrum.flux.unit
+
+
 def _resample_to_bin_edges(spectrum, centers, edges):
     """Resample onto ``centers`` whose outer bin edges are exactly ``edges``.
 
@@ -1256,12 +1384,9 @@ def _resample_to_bin_edges(spectrum, centers, edges):
             "Bin edges exceed the source valid_intervals; extrapolation is not supported"
         )
     # Numerical spectrum without coverage metadata: virtual centers are not data.
-    plain = type(spectrum)(
-        spectral_axis=spectrum.spectral_axis, flux=spectrum.flux
-    )
-    resampled = plain.resample(padded * u.um)
+    resampled = _resampled_density(spectrum, padded * u.um)
     return type(spectrum)(
-        spectral_axis=centers.copy(), flux=resampled.flux[1:-1].copy(),
+        spectral_axis=centers.copy(), flux=resampled[1:-1].copy(),
         meta=copy.deepcopy(spectrum.meta),
     )
 
@@ -1317,6 +1442,8 @@ def _bin_spectral_density(wavelength, values, center, width):
         lower = cen - wid / 2.0
         upper = cen + wid / 2.0
         idx = np.where((wavelength >= lower) & (wavelength <= upper))
+        if idx[0].size < 2:
+            raise ValueError("Each bin needs at least two source samples")
         # Adjust for bins that are slightly wider than the sampled wavelength
         # range because of discretization of the wavelength grid.
         scale_factor = (upper - lower) / (
@@ -1378,13 +1505,18 @@ def _finish_instrument_observation(
     )
 
 
+def _require_sampled_density(spectrum, operation):
+    if spectrum.flux.ndim != 1:
+        raise ValueError(f"{operation} requires one-dimensional spectral flux")
+    if _has_user_mask(spectrum) or spectrum.uncertainty is not None:
+        raise NotImplementedError(f"{operation} does not propagate masks or uncertainties")
+
+
 def _resample_with_coverage(spectrum, wavelength, taper):
     """Integrate each interval separately using the existing synphot method."""
     from synphot.binning import calculate_bin_edges
 
     intervals = spectrum.valid_intervals
-    if _has_user_mask(spectrum) or spectrum.uncertainty is not None:
-        raise NotImplementedError("Coverage-aware resampling does not propagate masks or uncertainties")
     wave = np.asarray(wavelength.to_value(u.um))
     if (wave.ndim != 1 or wave.size < 2 or not np.all(np.isfinite(wave))
             or np.any(wave <= 0)
@@ -1393,8 +1525,6 @@ def _resample_with_coverage(spectrum, wavelength, taper):
     owners = interval_membership(intervals, wavelength)
     if np.any(owners < 0):
         raise ValueError("Requested wavelength outside valid coverage or in a detector gap")
-    if spectrum.flux.ndim != 1:
-        raise ValueError("Coverage-aware resampling requires one-dimensional spectral flux")
     source_wave = spectrum.wavelength
     source_owners = interval_membership(intervals, source_wave)
     parts, coverage = [], []
@@ -1422,20 +1552,24 @@ def _resample_with_coverage(spectrum, wavelength, taper):
     return _join_spectral_intervals(parts, meta, descending=wave[0] > wave[-1])
 
 
+def _validate_bins(center, width):
+    """Require a finite center and positive width for every wavelength bin."""
+    if not isinstance(center, u.Quantity) or not isinstance(width, u.Quantity):
+        raise TypeError("Bin centers and widths require wavelength quantities")
+    centers = np.asarray(center.to_value(u.um))
+    widths = np.asarray(width.to_value(u.um))
+    if (centers.ndim != 1 or widths.shape != centers.shape or not centers.size
+            or not np.all(np.isfinite(centers)) or not np.all(np.isfinite(widths))
+            or np.any(widths <= 0)):
+        raise ValueError("Bin centers and positive widths must be finite matching one-dimensional arrays")
+
+
 def _bin_with_coverage(spectrum, center, width):
     """Validate explicit bin extents before invoking the existing integrator."""
     intervals = spectrum.valid_intervals
+    _require_sampled_density(spectrum, "Binning")
+    _validate_bins(center, width)
     if intervals is not None:
-        if spectrum.flux.ndim != 1:
-            raise ValueError("Coverage-aware binning requires one-dimensional spectral flux")
-        if _has_user_mask(spectrum) or spectrum.uncertainty is not None:
-            raise NotImplementedError("Coverage-aware binning does not propagate masks or uncertainties")
-        centers = np.asarray(center.to_value(u.um))
-        widths = np.asarray(width.to_value(u.um))
-        if (centers.ndim != 1 or widths.shape != centers.shape or not centers.size
-                or not np.all(np.isfinite(centers)) or not np.all(np.isfinite(widths))
-                or np.any(widths <= 0)):
-            raise ValueError("Bin centers and positive widths must be finite matching one-dimensional arrays")
         lower, upper = center - width/2, center + width/2
         owners = interval_membership(intervals, lower, upper)
         if np.any(owners < 0):
@@ -1497,8 +1631,11 @@ class Spectrum(SpecutilsSpectrum):
         super().__init__(**kwargs)
         # Derived spectra carry their library identity in the copied metadata.
         source = self.meta.get("source_library")
-        if isinstance(source, str) and source in utils.VALID_MODELS:
-            self.model_grid = source
+        if isinstance(source, str):
+            self.model_grid = utils._normalize_model_grid(source, historical=True)
+            if self.model_grid != source:
+                self.meta = copy.deepcopy(self.meta)
+                self.meta["source_library"] = self.model_grid
         intervals = intervals_from_meta(self.meta)
         if intervals is not None:
             outside = interval_membership(intervals, self.wavelength) < 0
@@ -1567,7 +1704,7 @@ class Spectrum(SpecutilsSpectrum):
 
     @classmethod
     def from_grid(
-        self,
+        cls,
         teff,
         logg,
         metallicity=UNSET,
@@ -1656,17 +1793,18 @@ class Spectrum(SpecutilsSpectrum):
         metallicity = resolve_metallicity(
             metallicity, model_grid, feh=feh, mh=mh, default=0.0
         )
+        if not np.all(np.isfinite([teff, logg, metallicity, alpha])):
+            raise ValueError("Model coordinates must be finite")
         selected_metallicity = None
 
         # Define grid points. SPHINX is sparse, so derive the selected C/O slice
         # from the exact filenames in the extracted V4 archive.
         sphinx_combinations = None
         mps_atlas_combinations = None
-        if model_grid == "sphinx-ii" and alpha != 0.0:
-            raise ValueError("SPHINX II has no alpha-enhancement axis. Use mixing_length for convection.")
+        _validate_model_options(model_grid, co_ratio, alpha)
         selection = select_slice(model_grid, co_ratio, cloud_model, mixing_length, cloud_opacity)
         if model_grid == "sphinx-i":
-            self.grid_points, sphinx_combinations, co_ratio = _sphinx_grid_slice(
+            grid_points, sphinx_combinations, co_ratio = _sphinx_grid_slice(
                 co_ratio
             )
         elif mps_atlas_set is not None:
@@ -1677,18 +1815,22 @@ class Spectrum(SpecutilsSpectrum):
                 utils.GRID_POINTS[model_grid],
                 mps_atlas_set,
             )
-            self.grid_points, mps_atlas_combinations = _mps_atlas_grid_slice(
+            grid_points, mps_atlas_combinations = _mps_atlas_grid_slice(
                 mps_atlas_set
             )
             _validate_mps_atlas_ranges(
-                teff, logg, metallicity, self.grid_points, mps_atlas_set
+                teff, logg, metallicity, grid_points, mps_atlas_set
             )
         elif selection is None:
-            self.grid_points = utils.GRID_POINTS[model_grid]
+            grid_points = utils.GRID_POINTS[model_grid]
         if selection is None:
-            self.grid_teffs = self.grid_points["grid_teffs"]
-            self.grid_loggs = self.grid_points["grid_loggs"]
-            self.grid_metallicities = self.grid_points["grid_metallicities"]
+            grid_teffs = grid_points["grid_teffs"]
+            grid_loggs = grid_points["grid_loggs"]
+            grid_metallicities = grid_points["grid_metallicities"]
+            axes = grid_teffs, grid_loggs, grid_metallicities
+            query = teff, logg, metallicity
+            if interpolate and not model_grid.startswith("newera-"):
+                _require_bracket(query, axes, model_grid)
 
         if model_grid == "phoenix-aces":
             lib_wave_unit = u.AA
@@ -1718,28 +1860,33 @@ class Spectrum(SpecutilsSpectrum):
                 utils.download_file(wave_remote_path, wave_local_path, verbose)
                 wave_lib = fits.getdata(wave_local_path)
 
-            teff_in_grid = teff in self.grid_teffs
-            logg_in_grid = logg in self.grid_loggs
-            metallicity_in_grid = metallicity in self.grid_metallicities
+            teff_in_grid = teff in grid_teffs
+            logg_in_grid = logg in grid_loggs
+            metallicity_in_grid = metallicity in grid_metallicities
             model_in_grid = all([teff_in_grid, logg_in_grid, metallicity_in_grid])
-            if not interpolate and not model_in_grid:
-                teff = utils.nearest(self.grid_teffs, teff)
-                logg = utils.nearest(self.grid_loggs, logg)
-                metallicity = utils.nearest(self.grid_metallicities, metallicity)
-                model_in_grid = True  # force nearest model retrieval
-            if not model_in_grid:
+            if not interpolate:
+                points = np.array(list(product(*axes)))
+                for index in np.argsort(_grid_distances(points, query), kind="stable"):
+                    teff, logg, metallicity = points[index]
+                    fname = fname_str.format(teff, logg, metallicity)
+                    flux = utils.load_flux_array(fname, cache_dir, ftp_url)
+                    if flux is not None:
+                        break
+                else:
+                    raise ValueError("No available PHOENIX-ACES models")
+            elif not model_in_grid:
                 if teff_in_grid:
                     teff_bds = [teff, teff]
                 else:
-                    teff_bds = utils.find_bounds(self.grid_teffs, teff)
+                    teff_bds = utils.find_bounds(grid_teffs, teff)
                 if logg_in_grid:
                     logg_bds = [logg, logg]
                 else:
-                    logg_bds = utils.find_bounds(self.grid_loggs, logg)
+                    logg_bds = utils.find_bounds(grid_loggs, logg)
                 if metallicity_in_grid:
                     metallicity_bds = [metallicity, metallicity]
                 else:
-                    metallicity_bds = utils.find_bounds(self.grid_metallicities, metallicity)
+                    metallicity_bds = utils.find_bounds(grid_metallicities, metallicity)
 
                 flux_dict = {}
                 for tt in teff_bds:
@@ -1748,9 +1895,10 @@ class Spectrum(SpecutilsSpectrum):
                         flux_dict[tt][gg] = {}
                         for ff in metallicity_bds:
                             fname = fname_str.format(tt, gg, ff)
-                            flux_dict[tt][gg][ff] = utils.load_flux_array(
-                                fname, cache_dir, ftp_url
-                            )
+                            corner = utils.load_flux_array(fname, cache_dir, ftp_url)
+                            if corner is None:
+                                raise utils._UnavailableModel(f"Missing PHOENIX-ACES interpolation corner {fname}")
+                            flux_dict[tt][gg][ff] = corner
 
                 flux = utils.trilinear_interpolate(
                     flux_dict, (teff_bds, logg_bds, metallicity_bds), (teff, logg, metallicity)
@@ -1760,6 +1908,8 @@ class Spectrum(SpecutilsSpectrum):
                 # Load the flux array
                 fname = fname_str.format(teff, logg, metallicity)
                 flux = utils.load_flux_array(fname, cache_dir, ftp_url)
+                if flux is None:
+                    raise utils._UnavailableModel(f"Missing PHOENIX-ACES model {fname}")
 
         elif model_grid == "newera-hsr":
             import h5py
@@ -1774,15 +1924,13 @@ class Spectrum(SpecutilsSpectrum):
                 metallicity = -0.0
 
             # Define bounds
-            teff_in_grid = teff in self.grid_teffs
-            logg_in_grid = logg in self.grid_loggs
-            metallicity_in_grid = metallicity in self.grid_metallicities
+            teff_in_grid = teff in grid_teffs
+            logg_in_grid = logg in grid_loggs
+            metallicity_in_grid = metallicity in grid_metallicities
             on_backbone = all([teff_in_grid, logg_in_grid, metallicity_in_grid])
             native_entries = utils.load_newera_model_list(cache_dir=cache_dir)["entries"]
             native_key = utils._normalize_newera_key(teff, logg, metallicity, alpha)
             model_in_grid = native_key in native_entries
-            alpha_in_grid = alpha in self.grid_points.get("grid_alphas", [0.0])
-            use_alpha = metallicity >= -2.0 and metallicity <= 0.0 and alpha_in_grid
 
             def load_flux_from_h5(teff_, logg_, metallicity_, alpha_=0.0):
                 local_path = utils.download_newera_file(
@@ -1799,21 +1947,21 @@ class Spectrum(SpecutilsSpectrum):
                 return wl, flux_per_cm
 
             if not model_in_grid and not interpolate:
-                teff = utils.nearest(self.grid_teffs, teff)
-                logg = utils.nearest(self.grid_loggs, logg)
-                metallicity = utils.nearest(self.grid_metallicities, metallicity)
-                native_key = utils._normalize_newera_key(teff, logg, metallicity, alpha)
-                if native_key not in native_entries:
-                    raise FileNotFoundError(f"No native NewEra model for {native_key}")
+                points = np.array(sorted(k[:3] for k in native_entries if k[3] == alpha))
+                if not points.size:
+                    raise ValueError(f"No native NewEra models with alpha={alpha}")
+                teff, logg, metallicity = points[_nearest_available_index(points, query)]
+                native_key = (teff, logg, metallicity, alpha)
                 model_in_grid = True
 
             if not model_in_grid and on_backbone:
                 raise FileNotFoundError(f"No native NewEra model for {native_key}")
 
             if not model_in_grid:
-                teff_bds = utils.find_bounds(self.grid_teffs, teff)
-                logg_bds = utils.find_bounds(self.grid_loggs, logg)
-                metallicity_bds = utils.find_bounds(self.grid_metallicities, metallicity)
+                _require_bracket(query, axes, model_grid)
+                teff_bds = utils.find_bounds(grid_teffs, teff)
+                logg_bds = utils.find_bounds(grid_loggs, logg)
+                metallicity_bds = utils.find_bounds(grid_metallicities, metallicity)
 
                 flux_dict = {}
                 wave_lib = None
@@ -1824,14 +1972,14 @@ class Spectrum(SpecutilsSpectrum):
                         for ff in metallicity_bds:
                             wl, flx = load_flux_from_h5(tt, gg, ff, alpha)
                             flux_dict[tt][gg][ff] = flx
-                            if wave_lib is None:
-                                wave_lib = wl
+                            wave_lib = _common_axis(wave_lib, wl, model_grid)
 
                 flux = utils.trilinear_interpolate(
                     flux_dict, (teff_bds, logg_bds, metallicity_bds), (teff, logg, metallicity)
                 )
 
             else:
+                teff, logg, metallicity, alpha = native_key
                 wave_lib, flux = load_flux_from_h5(teff, logg, metallicity, alpha)
                 selected_metallicity = native_key[2]
 
@@ -1839,11 +1987,6 @@ class Spectrum(SpecutilsSpectrum):
             grid_name = model_grid
             lib_wave_unit = u.nm
             lib_flux_unit = u.W / (u.m**2 * u.nm)
-
-            teff_in_grid = teff in self.grid_teffs
-            logg_in_grid = logg in self.grid_loggs
-            metallicity_in_grid = metallicity in self.grid_metallicities
-            on_backbone = all([teff_in_grid, logg_in_grid, metallicity_in_grid])
 
             def load_flux(teff_, logg_, metallicity_, alpha_=0.0):
                 return utils.load_newera_flux_array(
@@ -1858,7 +2001,7 @@ class Spectrum(SpecutilsSpectrum):
             if interpolate:
                 selected_metallicity, bounds = _select_newera_reduced_models(
                     teff, logg, metallicity, alpha, grid_name,
-                    (self.grid_teffs, self.grid_loggs, self.grid_metallicities),
+                    (grid_teffs, grid_loggs, grid_metallicities),
                 )
                 model_in_grid = selected_metallicity is not None
                 if model_in_grid:
@@ -1866,24 +2009,11 @@ class Spectrum(SpecutilsSpectrum):
                 else:
                     teff_bds, logg_bds, metallicity_bds = bounds
             else:
-                # Preserve the existing exact/nearest non-interpolating lookup.
                 try:
                     wave_lib = load_wave(teff, logg, metallicity, alpha)
-                    model_in_grid = True
-                except ValueError:
-                    model_in_grid = False
-
-            if not model_in_grid and on_backbone:
-                raise ValueError(
-                    f"No native {grid_name} model for Teff={teff}, "
-                    f"logg={logg}, metallicity={metallicity}, alpha={alpha}"
-                )
-
-            if not model_in_grid and not interpolate:
-                teff = utils.nearest(self.grid_teffs, teff)
-                logg = utils.nearest(self.grid_loggs, logg)
-                metallicity = utils.nearest(self.grid_metallicities, metallicity)
-                wave_lib = load_wave(teff, logg, metallicity, alpha)
+                except (utils._UnavailableModel, FileNotFoundError):
+                    teff, logg, metallicity = utils._nearest_reduced_model(grid_name, alpha, query, axes)
+                    wave_lib = load_wave(teff, logg, metallicity, alpha)
                 model_in_grid = True
 
             if model_in_grid and not interpolate:
@@ -1897,8 +2027,7 @@ class Spectrum(SpecutilsSpectrum):
                     for gg in logg_bds:
                         flux_dict[tt][gg] = {}
                         for ff in metallicity_bds:
-                            if wave_lib is None:
-                                wave_lib = load_wave(tt, gg, ff, alpha)
+                            wave_lib = _common_axis(wave_lib, load_wave(tt, gg, ff, alpha), model_grid)
                             flux_dict[tt][gg][ff] = load_flux(tt, gg, ff, alpha)
 
                 flux = utils.trilinear_interpolate(
@@ -1908,112 +2037,31 @@ class Spectrum(SpecutilsSpectrum):
             else:
                 flux = load_flux(teff, logg, selected_metallicity, alpha)
 
-        elif model_grid == "drift-phoenix":
-            # Only works if the user has already cached the DRIFT-PHOENIX model grid
+        elif model_grid in ("drift-phoenix", "nextgen-solar"):
             lib_wave_unit = u.AA
-            lib_flux_unit = u.Unit("erg/(s * cm^2 * angstrom)")
-            cache_dir = utils.get_library_root() / "drift-phoenix"
-            cache_dir.mkdir(parents=True, exist_ok=True)
+            lib_flux_unit = u.erg / (u.s * u.cm**2 * u.AA)
+            cache_dir = utils.get_library_root() / model_grid
 
-            fname_str = "lte_{:4.0f}_{:0.1f}{:+0.1f}.7.dat.txt"
+            def native_path(t, g, m):
+                if model_grid == "drift-phoenix":
+                    m = -0.0 if m == 0 else m
+                    return cache_dir / f"lte_{t:4.0f}_{g:0.1f}{m:+0.1f}.7.dat.txt"
+                return cache_dir / f"lte{t:05.0f}_{g:+0.1f}_{m:+.1f}_NextGen-solar.dat"
 
-            # Preserve the legacy DRIFT-PHOENIX filename convention: zero
-            # metallicity is written as a negative number.
-            if metallicity == 0:
-                metallicity = -0.0
-
-            # Load the wavelength array
-            wave_local_path = cache_dir / "lte_1000_3.0-0.0.7.dat.txt"
-            wave_lib = np.loadtxt(wave_local_path, unpack=True, usecols=0)
-
-            teff_in_grid = teff in self.grid_teffs
-            logg_in_grid = logg in self.grid_loggs
-            metallicity_in_grid = metallicity in self.grid_metallicities
-            model_in_grid = all([teff_in_grid, logg_in_grid, metallicity_in_grid])
-            if not model_in_grid:
-                if teff_in_grid:
-                    teff_bds = [teff, teff]
-                else:
-                    teff_bds = utils.find_bounds(self.grid_teffs, teff)
-                if logg_in_grid:
-                    logg_bds = [logg, logg]
-                else:
-                    logg_bds = utils.find_bounds(self.grid_loggs, logg)
-                if metallicity_in_grid:
-                    metallicity_bds = [metallicity, metallicity]
-                else:
-                    metallicity_bds = utils.find_bounds(self.grid_metallicities, metallicity)
-
-                flux_dict = {}
-                for tt in teff_bds:
-                    flux_dict[tt] = {}
-                    for gg in logg_bds:
-                        flux_dict[tt][gg] = {}
-                        for ff in metallicity_bds:
-                            fname = fname_str.format(tt, gg, ff)
-                            flux_dict[tt][gg][ff] = np.loadtxt(
-                                cache_dir / fname, unpack=True, usecols=1
-                            )
-
-                flux = utils.trilinear_interpolate(
-                    flux_dict, (teff_bds, logg_bds, metallicity_bds), (teff, logg, metallicity)
-                )
-
-            elif model_in_grid:
-                # Load the wavelength and flux arrays
-                fname = fname_str.format(teff, logg, metallicity)
-                wave_lib, flux = np.loadtxt(cache_dir / fname, unpack=True)
-
-        elif model_grid == "nextgen-solar":
-            # Only works if the user has already cached the NextGen model grid
-            lib_wave_unit = u.AA
-            lib_flux_unit = u.Unit("erg/(s * cm^2 * angstrom)")
-            cache_dir = utils.get_library_root() / "nextgen-solar"
-            cache_dir.mkdir(parents=True, exist_ok=True)
-
-            fname_str = "lte{:05.0f}_{:+0.1f}_{:+.1f}_NextGen-solar.dat"
-
-            # Load the wavelength array
-            wave_local_path = cache_dir / "lte01600_+5.5_+0.0_NextGen-solar.dat"
-            wave_lib = np.loadtxt(wave_local_path, unpack=True, usecols=0)
-
-            teff_in_grid = teff in self.grid_teffs
-            logg_in_grid = logg in self.grid_loggs
-            metallicity_in_grid = metallicity in self.grid_metallicities
-            model_in_grid = all([teff_in_grid, logg_in_grid, metallicity_in_grid])
-            if not model_in_grid:
-                if teff_in_grid:
-                    teff_bds = [teff, teff]
-                else:
-                    teff_bds = utils.find_bounds(self.grid_teffs, teff)
-                if logg_in_grid:
-                    logg_bds = [logg, logg]
-                else:
-                    logg_bds = utils.find_bounds(self.grid_loggs, logg)
-                if metallicity_in_grid:
-                    metallicity_bds = [metallicity, metallicity]
-                else:
-                    metallicity_bds = utils.find_bounds(self.grid_metallicities, metallicity)
-
-                flux_dict = {}
-                for tt in teff_bds:
-                    flux_dict[tt] = {}
-                    for gg in logg_bds:
-                        flux_dict[tt][gg] = {}
-                        for ff in metallicity_bds:
-                            fname = fname_str.format(tt, gg, ff)
-                            flux_dict[tt][gg][ff] = np.loadtxt(
-                                cache_dir / fname, unpack=True, usecols=1
-                            )
-
-                flux = utils.trilinear_interpolate(
-                    flux_dict, (teff_bds, logg_bds, metallicity_bds), (teff, logg, metallicity)
-                )
-
-            elif model_in_grid:
-                # Load the wavelength and flux arrays
-                fname = fname_str.format(teff, logg, metallicity)
-                wave_lib, flux = np.loadtxt(cache_dir / fname, unpack=True)
+            if not interpolate:
+                points = np.array([point for point in product(*axes) if native_path(*point).is_file()])
+                if not points.size:
+                    raise FileNotFoundError(f"No cached {model_grid} models under {cache_dir}")
+                teff, logg, metallicity = points[_nearest_available_index(points, query)]
+            query = teff, logg, metallicity
+            bounds = tuple(utils.find_bounds(axis, value) for axis, value in zip(axes, query))
+            fluxes = {}
+            wave_lib = None
+            for t, g, m in product(*bounds):
+                wave, density = np.loadtxt(native_path(t, g, m), unpack=True)
+                wave_lib = _common_axis(wave_lib, wave, model_grid)
+                fluxes.setdefault(t, {}).setdefault(g, {})[m] = density
+            flux = utils.trilinear_interpolate(fluxes, bounds, query)
 
         elif selection is not None:
             lib_wave_unit = u.micron
@@ -2048,9 +2096,9 @@ class Spectrum(SpecutilsSpectrum):
                     flux_.to_value(lib_flux_unit),
                 )
 
-            teff_in_grid = teff in self.grid_teffs
-            logg_in_grid = logg in self.grid_loggs
-            metallicity_in_grid = metallicity in self.grid_metallicities
+            teff_in_grid = teff in grid_teffs
+            logg_in_grid = logg in grid_loggs
+            metallicity_in_grid = metallicity in grid_metallicities
             model_in_grid = all([teff_in_grid, logg_in_grid, metallicity_in_grid])
             requested = np.array([teff, logg, metallicity], dtype=float)
             exact_combinations = sphinx_combinations[:, :3]
@@ -2067,15 +2115,15 @@ class Spectrum(SpecutilsSpectrum):
                 if teff_in_grid:
                     teff_bds = [teff, teff]
                 else:
-                    teff_bds = _flanking_values(self.grid_teffs, teff)
+                    teff_bds = _flanking_values(grid_teffs, teff)
                 if logg_in_grid:
                     logg_bds = [logg, logg]
                 else:
-                    logg_bds = _flanking_values(self.grid_loggs, logg)
+                    logg_bds = _flanking_values(grid_loggs, logg)
                 if metallicity_in_grid:
                     metallicity_bds = [metallicity, metallicity]
                 else:
-                    metallicity_bds = _flanking_values(self.grid_metallicities, metallicity)
+                    metallicity_bds = _flanking_values(grid_metallicities, metallicity)
 
                 flux_dict = {}
                 wave_lib = None
@@ -2134,9 +2182,9 @@ class Spectrum(SpecutilsSpectrum):
             if model_in_grid:
                 wave_lib, flux = load_wave_flux(teff, logg, metallicity)
             else:
-                teff_bds = _flanking_values(self.grid_teffs, teff)
-                logg_bds = _flanking_values(self.grid_loggs, logg)
-                metallicity_bds = _flanking_values(self.grid_metallicities, metallicity)
+                teff_bds = _flanking_values(grid_teffs, teff)
+                logg_bds = _flanking_values(grid_loggs, logg)
+                metallicity_bds = _flanking_values(grid_metallicities, metallicity)
 
                 flux_dict = {}
                 wave_lib = None
@@ -2170,52 +2218,44 @@ class Spectrum(SpecutilsSpectrum):
                 )
 
         # Load `~speclib.Spectrum` object
-        spec = Spectrum(
+        spec = cls(
             spectral_axis=wave_lib * lib_wave_unit,
             flux=flux * lib_flux_unit,
         )
         # Ensure spectra are ordered correctly.
         idx_order = np.argsort(spec.wavelength)
-        spec = Spectrum(
+        spec = cls(
             spectral_axis=spec.wavelength[idx_order], flux=spec.flux[idx_order]
         )
         # Change to default units
         default_wave_unit = u.AA
         default_flux_unit = u.Unit("erg/(s * cm^2 * angstrom)")
-        spec = Spectrum(
+        spec = cls(
             spectral_axis=spec.spectral_axis.to(default_wave_unit),
             flux=spec.flux.to(default_flux_unit),
         )
 
         # Crop to wavelength min and max, if given
         if not all(v is None for v in [wl_min, wl_max]):
-            if wl_min is None:
-                wl_min = spec.wavelength.min()
-            if wl_max is None:
-                wl_max = spec.wavelength.max()
-            mask = np.logical_or(spec.wavelength <= wl_min, spec.wavelength >= wl_max)
-            spec = Spectrum(spectral_axis=spec.wavelength[~mask], flux=spec.flux[~mask])
+            spec = spec.select_wavelength(wl_min, wl_max)
 
         # Resample the spectrum to the desired wavelength array
         if wavelength is not None:
             spec = spec.resample(wavelength)
 
         spec.model_grid = model_grid
+        spec.meta.update(
+            source_library=model_grid, teff=float(teff), logg=float(logg),
+            metallicity=float(metallicity if selected_metallicity is None else selected_metallicity),
+        )
         if model_grid in METALLICITY_TYPES:
-            spec.meta.update(
-                source_library=model_grid,
-                teff=float(teff),
-                logg=float(logg),
-                metallicity=float(
-                    metallicity if selected_metallicity is None else selected_metallicity
-                ),
-                metallicity_type=METALLICITY_TYPES[model_grid],
-            )
+            spec.meta["metallicity_type"] = METALLICITY_TYPES[model_grid]
+        axes = selection.axes if selection is not None else grid_points
+        spec.grid_points = {name: axis.copy() for name, axis in axes.items()}
+        spec.grid_teffs = spec.grid_points["grid_teffs"]
+        spec.grid_loggs = spec.grid_points["grid_loggs"]
+        spec.grid_metallicities = spec.grid_points["grid_metallicities"]
         if selection is not None:
-            spec.grid_points = {key: axis.copy() for key, axis in selection.axes.items()}
-            spec.grid_teffs = spec.grid_points["grid_teffs"]
-            spec.grid_loggs = spec.grid_points["grid_loggs"]
-            spec.grid_metallicities = spec.grid_points["grid_metallicities"]
             spec.meta.update(
                 selection.meta, source_files=tuple(selection.members[node] for node in nodes)
             )
@@ -2237,7 +2277,11 @@ class Spectrum(SpecutilsSpectrum):
         Parameters
         ----------
         wavelength : `~astropy.units.Quantity`
-            A new wavelength axis. Unit must be specified.
+            Strictly monotonic wavelength-bin centers.
+        taper : bool, optional
+            Use zero flux beyond the sampled range in the full-bin mean.
+            By default bins must be supported. A center at a source endpoint
+            uses the mean over the available part of its bin.
 
         Returns
         -------
@@ -2250,40 +2294,43 @@ class Spectrum(SpecutilsSpectrum):
         implicit bin edges must stay inside valid, sampled coverage, even with
         ``taper=True``. At least two centers per requested interval are needed.
         """
+        _require_sampled_density(self, "Resampling")
         if self.valid_intervals is not None:
             return _resample_with_coverage(self, wavelength, taper)
-        if taper:
-            force = "taper"
-        else:
-            force = None
-        # Convert wavelengths arrays to same unit
-        wave_old = self.wavelength.to(u.AA)
-        wave_new = wavelength.to(u.AA)
-        # waveunits = "angstrom"
+        from synphot.binning import calculate_bin_edges
 
-        # The input value without a unit
-        flux_old = self.flux.value
-
-        # Make an observation object with synphot
-        spectrum = sp.spectrum.SourceSpectrum(
-            sp.models.Empirical1D, points=wave_old, lookup_table=flux_old
-        )
-        throughput = np.ones(len(wave_old)) * u.dimensionless_unscaled
-        filt = sp.spectrum.SpectralElement(
-            sp.models.Empirical1D,
-            points=wave_old,
-            lookup_table=throughput,
-        )
-        obs = sp.observation.Observation(spectrum, filt, binset=wave_new, force=force)
-
-        # Save the new binned flux array in a `~speclib.Spectrum` object
-        spec_new = type(self)(
-            spectral_axis=wavelength,
-            flux=obs.binflux.value * self.flux.unit,
-            meta=copy.deepcopy(self.meta),
-        )
-
-        return spec_new
+        values = wavelength.to_value(self.wavelength.unit)
+        if (values.ndim != 1 or values.size < 2 or not np.all(np.isfinite(values))
+                or np.any(values <= 0) or not (
+                    np.all(np.diff(values) > 0) or np.all(np.diff(values) < 0))):
+            raise ValueError("wavelength requires at least two positive, monotonic centers")
+        order = slice(None) if values[0] < values[-1] else slice(None, None, -1)
+        centers = values[order]
+        edges = calculate_bin_edges(centers * self.wavelength.unit).value
+        source = self.wavelength.value
+        if source.size < 2:
+            raise ValueError("Resampling requires at least two source samples")
+        ascending = slice(None) if source[0] < source[-1] else slice(None, None, -1)
+        source = source[ascending]
+        low, high = source[0], source[-1]
+        eps = 4 * np.finfo(float).eps
+        partial = ((edges[:-1] < low * (1 - eps)) | (edges[1:] > high * (1 + eps)))
+        at_end = np.isclose(centers, low, rtol=eps, atol=0) | np.isclose(centers, high, rtol=eps, atol=0)
+        # Centers at native endpoints represent the available half-bin.
+        if not taper and np.any(partial & ~at_end):
+            raise ValueError("Resampling bin edges exceed sampled wavelength coverage")
+        flux = _resampled_density(self, wavelength[order])
+        for i in np.flatnonzero(partial):
+            left, right = max(edges[i], low), min(edges[i + 1], high)
+            if right <= left:
+                flux[i] = 0 * flux.unit
+                continue
+            knots = np.r_[left, source[(source > left) & (source < right)], right]
+            density = np.interp(knots, source, self.flux.value[ascending])
+            width = edges[i + 1] - edges[i] if taper else right - left
+            flux[i] = np.trapezoid(density, knots) / width * flux.unit
+        return type(self)(spectral_axis=wavelength.copy(), flux=flux[order],
+                          meta=copy.deepcopy(self.meta))
 
     @u.quantity_input(wl_min=u.AA, wl_max=u.AA)
     def select_wavelength(self, wl_min=None, wl_max=None):
@@ -2306,6 +2353,8 @@ class Spectrum(SpecutilsSpectrum):
             wl_max = self.wavelength.max()
         if wl_min > wl_max:
             raise ValueError("wl_min must not exceed wl_max")
+        if self.flux.ndim != 1:
+            raise ValueError("Wavelength selection requires a one-dimensional spectrum")
         selected = (self.wavelength >= wl_min) & (self.wavelength <= wl_max)
         if not np.any(selected):
             raise ValueError("The requested interval contains no wavelength samples")
@@ -2317,6 +2366,8 @@ class Spectrum(SpecutilsSpectrum):
         return type(self)(
             spectral_axis=self.wavelength[selected],
             flux=self.flux[selected],
+            mask=None if self.mask is None else self.mask[selected].copy(),
+            uncertainty=None if self.uncertainty is None else copy.deepcopy(self.uncertainty[selected]),
             meta=metadata,
         )
 
@@ -2329,7 +2380,8 @@ class Spectrum(SpecutilsSpectrum):
         ----------
         delta_lambda : `~astropy.units.Quantity`, optional
             The spacing of the new wavelength grid. Defaults to the smallest
-            spacing in the orignal grid.
+            spacing in the original grid. Without explicit coverage, the output
+            includes both endpoints with floor(span / spacing) samples.
 
         Returns
         -------
@@ -2337,27 +2389,28 @@ class Spectrum(SpecutilsSpectrum):
             A resampled spectrum.
         """
         require_continuous_coverage(self)
-        if self.valid_intervals is not None:
-            if delta_lambda is None:
-                delta_lambda = np.min(np.abs(np.diff(self.wavelength)))
-            step = _validate_delta_lambda(delta_lambda)
-            lower, upper = self.wavelength.to_value(u.AA).min(), self.wavelength.to_value(u.AA).max()
-            count = int(np.floor((upper - lower) / step))
-            if count < 2:
-                raise ValueError("Regularization needs at least two bins within sampled coverage")
-            centers = (lower + (np.arange(count) + .5)*step)*u.AA
-            return self.resample(centers)
-        wl_min = self.wavelength.min()
-        wl_max = self.wavelength.max()
+        wave = self.wavelength
+        if wave.size < 2:
+            raise ValueError("Regularization requires at least two samples")
         if delta_lambda is None:
-            delta_lambda = np.diff(self.wavelength).min()
-        n_points = int((wl_max.value - wl_min.value) / delta_lambda.value)
-        regular_grid = (
-            np.linspace(wl_min.value, wl_max.value, n_points) * delta_lambda.unit
-        )
-        spec_new = self.resample(regular_grid)
-
-        return spec_new
+            delta_lambda = np.min(np.abs(np.diff(wave)))
+        step = _validate_delta_lambda(delta_lambda)
+        wave_aa = wave.to_value(u.AA)
+        ratio = np.ptp(wave_aa) / step
+        # Round only unit-conversion noise at an integer number of steps.
+        nearest = np.rint(ratio)
+        if abs(ratio - nearest) <= 4 * np.spacing(ratio):
+            ratio = nearest
+        count = int(np.floor(ratio))
+        if count < 2:
+            raise ValueError("Regularization requires at least two output centers")
+        if self.valid_intervals is not None:
+            centers = (wave_aa.min() + (np.arange(count) + 0.5) * step) * u.AA
+            if wave[0] > wave[-1]:
+                centers = centers[::-1]
+            return self.resample(centers)
+        regular_grid = np.linspace(wave[0].value, wave[-1].value, count) * wave.unit
+        return self.resample(regular_grid)
 
     def set_spectral_resolution(self, delta_lambda):
         """
@@ -2677,8 +2730,11 @@ class BinnedSpectrum(object):
         meta : dict, optional
             Metadata copied into the result.
         """
-        self.center = center
-        self.width = width
+        _validate_bins(center, width)
+        if np.shape(flux) != center.shape:
+            raise ValueError("Provide one flux value per bin")
+        self.center = center.copy()
+        self.width = width.copy()
         self.lower = center - width / 2.0
         self.upper = center + width / 2.0
         self.flux = flux
@@ -2718,8 +2774,11 @@ class BinnedSpecificIntensitySpectrum(object):
                 "intensity must be a spectral specific-intensity density "
                 "with a per-steradian unit"
             )
-        self.center = center
-        self.width = width
+        _validate_bins(center, width)
+        if np.shape(intensity) != center.shape:
+            raise ValueError("Provide one intensity value per bin")
+        self.center = center.copy()
+        self.width = width.copy()
         self.lower = center - width / 2.0
         self.upper = center + width / 2.0
         self.intensity = intensity
@@ -2787,6 +2846,8 @@ class SpecificIntensitySpectrum(Spectrum):
                 return type(self)(
                     spectral_axis=self.wavelength[selector],
                     intensity=self.intensity[selector],
+                    mask=None if self.mask is None else self.mask[selector].copy(),
+                    uncertainty=None if self.uncertainty is None else copy.deepcopy(self.uncertainty[selector]),
                     meta=copy.deepcopy(self.meta),
                 )
         return super().__getitem__(item)
@@ -2977,18 +3038,6 @@ class SpecificIntensityGrid(object):
         self.unit = self.intensity.unit
         self.mu = mu_values.copy()
         self.meta = {} if meta is None else copy.deepcopy(meta)
-        self._spectra = tuple(
-            SpecificIntensitySpectrum(
-                spectral_axis=self.spectral_axis.copy(),
-                intensity=self.intensity[index].copy(),
-                meta={
-                    **copy.deepcopy(self.meta),
-                    "mu": float(mu_value),
-                    "native_mu": float(mu_value),
-                },
-            )
-            for index, mu_value in enumerate(self.mu)
-        )
 
     @classmethod
     def from_library(
@@ -3051,25 +3100,31 @@ class SpecificIntensityGrid(object):
 
     @property
     def spectra(self):
-        """Tuple of spectra ordered like :attr:`mu`."""
+        """Tuple of independent spectra ordered like :attr:`mu`."""
 
-        return self._spectra
+        return self[:]
 
     def __len__(self):
-        return len(self._spectra)
+        return len(self.mu)
 
     def __iter__(self):
-        return iter(self._spectra)
+        return (self[index] for index in range(len(self)))
 
     def __getitem__(self, index):
         if isinstance(index, (bool, np.bool_)):
             raise TypeError("SpecificIntensityGrid indices must be integers or slices")
         if not isinstance(index, (int, np.integer, slice)):
             raise TypeError("SpecificIntensityGrid indices must be integers or slices")
-        return self._spectra[index]
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        value = float(self.mu[index])
+        meta = copy.deepcopy(self.meta)
+        meta.update(mu=value, native_mu=value)
+        return SpecificIntensitySpectrum(spectral_axis=self.spectral_axis.copy(),
+                                         intensity=self.intensity[index].copy(), meta=meta)
 
     def at_mu(self, mu):
-        """Return the spectrum at one exact native ``mu``.
+        """Return an independent spectrum at one exact native ``mu``.
 
         Parameters
         ----------
@@ -3111,7 +3166,7 @@ class SpecificIntensityGrid(object):
                 f"mu={value} is not a native disk position. Available values "
                 f"are {self.mu.tolist()}. No interpolation is performed."
             )
-        return self._spectra[int(matches[0])]
+        return self[int(matches[0])]
 
 
 class SpectralGrid(MetallicityGridMetadata):
@@ -3144,68 +3199,6 @@ class SpectralGrid(MetallicityGridMetadata):
         have additional cache requirements.
 
     """
-
-    def _clip_bounds_to_grid(
-        self,
-        bounds,
-        grid_values: np.ndarray,
-        param_name: str,
-    ) -> tuple[float, float]:
-        """Clip the requested bounds to the available grid range.
-
-        Parameters
-        ----------
-        bounds : iterable
-            Two-element sequence specifying the requested lower and upper bound.
-        grid_values : `numpy.ndarray`
-            The discrete grid values available for the parameter.
-        param_name : str
-            Name of the parameter, used in warning messages.
-
-        Returns
-        -------
-        tuple of float
-            The bounds snapped to valid grid values.
-        """
-
-        values = np.asarray(bounds, dtype=float)
-        if values.shape != (2,):
-            raise ValueError(f"{param_name} must contain exactly two bounds.")
-
-        lower = float(values[0])
-        upper = float(values[1])
-        if lower > upper:
-            raise ValueError(
-                f"{param_name} lower bound {lower} exceeds upper bound {upper}."
-            )
-
-        grid_min = float(np.min(grid_values))
-        grid_max = float(np.max(grid_values))
-
-        clipped_lower = float(np.clip(lower, grid_min, grid_max))
-        clipped_upper = float(np.clip(upper, grid_min, grid_max))
-
-        lower_candidates = grid_values[grid_values <= clipped_lower]
-        if lower_candidates.size:
-            aligned_lower = float(lower_candidates.max())
-        else:
-            aligned_lower = grid_min
-
-        upper_candidates = grid_values[grid_values >= clipped_upper]
-        if upper_candidates.size:
-            aligned_upper = float(upper_candidates.min())
-        else:
-            aligned_upper = grid_max
-
-        clipped_bounds = (aligned_lower, aligned_upper)
-
-        if clipped_lower != lower or clipped_upper != upper:
-            warnings.warn(
-                f"{param_name} {(lower, upper)} truncated to valid range {clipped_bounds}",
-                UserWarning,
-            )
-
-        return clipped_bounds
 
     def __init__(
         self,
@@ -3279,27 +3272,28 @@ class SpectralGrid(MetallicityGridMetadata):
 
         self.co_ratio = co_ratio
         sparse_combinations = None
+        _validate_model_options(self.model_grid, co_ratio, kwargs.get("alpha", 0.0))
         self.model_set = utils.MPS_ATLAS_SELECTORS.get(self.model_grid)
         self._sphinx_ii = select_slice(self.model_grid, co_ratio, cloud_model, mixing_length, cloud_opacity)
         if self._sphinx_ii is not None:
             self.grid_points = {key: axis.copy() for key, axis in self._sphinx_ii.axes.items()}
             sparse_combinations = self._sphinx_ii.points
         elif self.model_grid == "sphinx-i":
-            self.grid_points, _, self.co_ratio = _sphinx_grid_slice(co_ratio)
+            self.grid_points, sparse_combinations, self.co_ratio = _sphinx_grid_slice(co_ratio)
         elif self.model_set is not None:
             self.grid_points, sparse_combinations = _mps_atlas_grid_slice(
                 self.model_set
             )
         else:
-            self.grid_points = utils.GRID_POINTS[self.model_grid]
+            self.grid_points = copy.deepcopy(utils.GRID_POINTS[self.model_grid])
         self.grid_teffs = self.grid_points["grid_teffs"]
         self.grid_loggs = self.grid_points["grid_loggs"]
         self.grid_metallicities = self.grid_points["grid_metallicities"]
 
         # Then ensure that the bounds given are valid.
-        self.teff_bds = self._clip_bounds_to_grid(teff_bds, self.grid_teffs, "teff_bds")
-        self.logg_bds = self._clip_bounds_to_grid(logg_bds, self.grid_loggs, "logg_bds")
-        self.metallicity_bds = self._clip_bounds_to_grid(metallicity_bds, self.grid_metallicities, "metallicity_bds")
+        self.teff_bds = _clip_bounds_to_grid(teff_bds, self.grid_teffs, "teff_bds")
+        self.logg_bds = _clip_bounds_to_grid(logg_bds, self.grid_loggs, "logg_bds")
+        self.metallicity_bds = _clip_bounds_to_grid(metallicity_bds, self.grid_metallicities, "metallicity_bds")
 
         # Define the values covered in the grid
         subset = np.logical_and(
@@ -3317,13 +3311,20 @@ class SpectralGrid(MetallicityGridMetadata):
         )
         self.metallicities = self.grid_metallicities[subset]
         self._set_metallicity_metadata()
+        if self.model_grid == "sphinx-i":
+            self.meta["co_ratio"] = self.co_ratio
+        if self.model_set is not None:
+            self.meta["model_set"] = self.model_set
+        if self.model_grid.startswith("newera-"):
+            self.meta["alpha"] = float(kwargs.get("alpha", 0.0))
 
         # Load the fluxes
         fluxes = {}
         points = []
         data = []
         spec = None
-        spectrum_kwargs = dict(kwargs)
+        shared_axis = None
+        spectrum_kwargs = dict(kwargs, interpolate=True)
         if self._sphinx_ii is not None:
             spectrum_kwargs.update(self._sphinx_ii.parameters)
             self.meta.update(self._sphinx_ii.meta)
@@ -3355,42 +3356,38 @@ class SpectralGrid(MetallicityGridMetadata):
                     model_grid=self.model_grid,
                     **spectrum_kwargs,
                 )
-            except (ValueError, FileNotFoundError) as exc:
-                if self._sphinx_ii is not None or self.model_set is not None or (
-                    isinstance(exc, FileNotFoundError)
-                    and not self.model_grid.startswith("newera-")
-                ):
+            except utils._UnavailableModel:
+                continue
+            except FileNotFoundError:
+                if not (self.model_grid.startswith("newera-") or
+                        self.model_grid in LEGACY_METALLICITY_SELECTORS):
                     raise
-                # Skip combinations that do not exist in sparse grids.
                 continue
 
             # Resample the spectrum to the desired wavelength array
             if wavelength is not None:
                 spec = spec.resample(wavelength)
 
+            if shared_axis is None:
+                shared_axis = spec.wavelength
+            elif not np.array_equal(shared_axis.value, spec.wavelength.to_value(shared_axis.unit)):
+                raise ValueError("Loaded spectra do not share a wavelength axis")
             fluxes[teff][logg][metallicity] = spec.flux
             points.append([teff, logg, metallicity])
             data.append(spec.flux.value)
 
         self.fluxes = fluxes
 
-        if spec is not None:
-            self.wavelength = spec.wavelength
-            self.unit = spec.flux.unit
-        else:
-            self.wavelength = None
-            self.unit = u.dimensionless_unscaled
+        if not points:
+            raise ValueError(f"No native {self.model_grid} models within the requested bounds")
 
-        if points:
-            self.points = np.array(points)
-            if self._sphinx_ii is not None:
-                self.meta["source_files"] = tuple(self._sphinx_ii.members[tuple(p)] for p in points)
-            self.data = np.vstack(data)
-            self.interpolator = NearestNDInterpolator(self.points, self.data)
-        else:
-            self.points = np.empty((0, 3))
-            self.data = np.empty((0,))
-            self.interpolator = None
+        self.wavelength = spec.wavelength
+        self.unit = spec.flux.unit
+        self.points = np.array(points)
+        if self._sphinx_ii is not None:
+            self.meta["source_files"] = tuple(self._sphinx_ii.members[tuple(p)] for p in points)
+        self.data = np.vstack(data)
+        self.interpolator = NearestNDInterpolator(self.points, self.data)
 
         if spectral_resolution is not None:
             resolved_grid = self.set_spectral_resolution(spectral_resolution)
@@ -3647,109 +3644,13 @@ class SpectralGrid(MetallicityGridMetadata):
         Returns
         -------
         flux : `~astropy.units.Quantity`
-            The interpolated flux array as a 1-D vector aligned to ``self.wavelength``.
+            Independent flux densities as a 1-D vector aligned to ``self.wavelength``.
         """
 
         metallicity = resolve_metallicity(
             metallicity, self.model_grid, feh=feh, mh=mh
         )
-        # First check that the values are within the grid
-        teff_in_grid = self.teff_bds[0] <= teff <= self.teff_bds[1]
-        logg_in_grid = self.logg_bds[0] <= logg <= self.logg_bds[1]
-        metallicity_in_grid = self.metallicity_bds[0] <= metallicity <= self.metallicity_bds[1]
-
-        booleans = [teff_in_grid, logg_in_grid, metallicity_in_grid]
-        params = ["teff", "logg", "metallicity"]
-        inputs = [teff, logg, metallicity]
-        ranges = [self.teff_bds, self.logg_bds, self.metallicity_bds]
-
-        if not all(booleans):
-            message = "Input values are out of grid range.\n\n"
-            for b, p, i, r in zip(booleans, params, inputs, ranges):
-                if not b:
-                    message += f"\tInput {p}: {i}. Valid range: {r}\n"
-            raise ValueError(message)
-
-        if self.model_grid in [
-            "newera-gaia",
-            "newera-jwst",
-            "newera-lowres",
-            "sphinx-i",
-            "sphinx-ii",
-            "mps-atlas-set1",
-            "mps-atlas-set2",
-        ]:
-            if self.interpolator is None or not self.points.size:
-                raise ValueError("SpectralGrid contains no spectra")
-
-            if not interpolate:
-                if self.model_grid in {
-                    "sphinx-i",
-                    "sphinx-ii",
-                    "mps-atlas-set1",
-                    "mps-atlas-set2",
-                }:
-                    nearest_index = _nearest_available_index(
-                        self.points, (teff, logg, metallicity)
-                    )
-                    flux = self.data[nearest_index]
-                else:
-                    flux = self.interpolator((teff, logg, metallicity))
-            else:
-                try:
-                    flux = utils.trilinear_interpolate(
-                        self.fluxes,
-                        (self.teffs, self.loggs, self.metallicities),
-                        (teff, logg, metallicity),
-                    )
-                except KeyError:
-                    if self.model_grid == "sphinx-ii":
-                        raise ValueError("Selected SPHINX II slice lacks a required native corner model.") from None
-                    if self.model_grid == "sphinx-i":
-                        raise ValueError(
-                            "Cannot interpolate this SPHINX point because the "
-                            "selected C/O slice lacks a required corner model."
-                        ) from None
-                    if self.model_set is not None:
-                        raise ValueError(
-                            f"Cannot interpolate this MPS-ATLAS {self.model_set} "
-                            "point because the selected set lacks a required "
-                            "corner model."
-                        ) from None
-                    # Fall back to nearest-neighbour evaluation for sparse grids
-                    flux = self.interpolator((teff, logg, metallicity))
-
-            if not isinstance(flux, u.Quantity):
-                flux = u.Quantity(flux, unit=self.unit, copy=False)
-            else:
-                flux = flux.to(self.unit)
-
-            if flux.ndim > 1:
-                # Some interpolators (e.g., nearest-neighbour fallbacks) can return
-                # fluxes with a leading singleton dimension; flatten to a 1-D vector.
-                flux = flux.reshape(-1)
-
-            if flux.ndim != 1:
-                raise ValueError(
-                    "Interpolated flux has unexpected shape; expected a 1-D array"
-                )
-
-            return flux
-
-        # If not interpolating, then just return the closest point in the grid.
-        if not interpolate:
-            teff = utils.nearest(self.teffs, teff)
-            logg = utils.nearest(self.loggs, logg)
-            metallicity = utils.nearest(self.metallicities, metallicity)
-
-            return self.fluxes[teff][logg][metallicity]
-
-        # Otherwise, interpolate using the helper
-        return utils.trilinear_interpolate(
-            self.fluxes,
-            (self.teffs, self.loggs, self.metallicities),
-            (teff, logg, metallicity),
-        )
+        return _retrieve_grid_flux(self, (teff, logg, metallicity), interpolate)[1]
 
     def get_spectrum(
         self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET
@@ -3767,20 +3668,21 @@ class SpectralGrid(MetallicityGridMetadata):
             Use :meth:`get_flux` when only the flux Quantity is needed.
         """
 
-        flux = self.get_flux(
-            teff, logg, metallicity, interpolate=interpolate, feh=feh, mh=mh
-        )
+        value = resolve_metallicity(metallicity, self.model_grid, feh=feh, mh=mh)
+        query, flux = _retrieve_grid_flux(self, (teff, logg, value), interpolate)
         metadata = copy.deepcopy(getattr(self, "meta", {}))
+        source = utils._source_identity(self.model_grid, metadata.get("source_library"))
+        metadata.update(source_library=source, teff=float(query[0]), logg=float(query[1]),
+                        metallicity=float(query[2]))
+        if self.model_grid in METALLICITY_TYPES:
+            metadata["metallicity_type"] = METALLICITY_TYPES[self.model_grid]
         if self.model_grid == "sphinx-ii":
-            value = resolve_metallicity(metallicity, self.model_grid, feh=feh, mh=mh)
-            query, nodes = _sphinx_ii_nodes(
-                (teff, logg, value), (self.teffs, self.loggs, self.metallicities),
-                self.points, interpolate,
-            )
-            metadata.update(teff=query[0], logg=query[1], metallicity=query[2],
-                            source_files=tuple(self._sphinx_ii.members[node] for node in nodes))
+            axes = self.teffs, self.loggs, self.metallicities
+            nodes = product(*(np.unique(_flanking_values(axis, value))
+                              for axis, value in zip(axes, query)))
+            metadata["source_files"] = tuple(self._sphinx_ii.members[node] for node in nodes)
         return Spectrum(
-            spectral_axis=self.wavelength.copy(), flux=flux.copy(), meta=metadata,
+            spectral_axis=self.wavelength.copy(), flux=flux, meta=metadata,
         )
 
 
@@ -3864,6 +3766,8 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         )
         if center is None or width is None:
             raise TypeError("center and width are required")
+        _validate_model_options(self.model_grid, co_ratio, kwargs.get("alpha", 0.0))
+        _validate_bins(center, width)
         self.model_set = utils.MPS_ATLAS_SELECTORS.get(self.model_grid)
 
         selection = select_slice(self.model_grid, co_ratio, cloud_model, mixing_length, cloud_opacity)
@@ -3878,22 +3782,14 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         elif self.model_set is not None:
             self.grid_points, sparse_combinations = _mps_atlas_grid_slice(self.model_set)
         else:
-            self.grid_points = utils.GRID_POINTS[self.model_grid]
+            self.grid_points = copy.deepcopy(utils.GRID_POINTS[self.model_grid])
         self.grid_teffs = self.grid_points["grid_teffs"]
         self.grid_loggs = self.grid_points["grid_loggs"]
         self.grid_metallicities = self.grid_points["grid_metallicities"]
 
-        def align_bounds(bounds, axis, name):
-            values = np.asarray(bounds)
-            if selection is not None and (
-                values.shape != (2,) or not axis.min() <= values[0] <= values[1] <= axis.max()
-            ):
-                raise ValueError(f"{name} must be ordered bounds within [{axis.min()}, {axis.max()}].")
-            return axis[axis <= values.min()].max(), axis[axis >= values.max()].min()
-
-        self.teff_bds = align_bounds(teff_bds, self.grid_teffs, "teff_bds")
-        self.logg_bds = align_bounds(logg_bds, self.grid_loggs, "logg_bds")
-        self.metallicity_bds = align_bounds(
+        self.teff_bds = _clip_bounds_to_grid(teff_bds, self.grid_teffs, "teff_bds")
+        self.logg_bds = _clip_bounds_to_grid(logg_bds, self.grid_loggs, "logg_bds")
+        self.metallicity_bds = _clip_bounds_to_grid(
             metallicity_bds, self.grid_metallicities, "metallicity_bds"
         )
 
@@ -3913,10 +3809,17 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         )
         self.metallicities = self.grid_metallicities[subset]
         self._set_metallicity_metadata()
+        if self.model_grid == "sphinx-i":
+            self.meta["co_ratio"] = self.co_ratio
+        if self.model_set is not None:
+            self.meta["model_set"] = self.model_set
+        if self.model_grid.startswith("newera-"):
+            self.meta["alpha"] = float(kwargs.get("alpha", 0.0))
 
-        # Load the fluxes
-        self.center = center
-        self.width = width
+        # Grid axes identify native rows; nearest selection belongs to retrieval.
+        kwargs["interpolate"] = True
+        self.center = center.copy()
+        self.width = width.copy()
         self.lower = center - width / 2.0
         self.upper = center + width / 2.0
 
@@ -3944,15 +3847,28 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
                             spectrum = Spectrum.from_grid(
                                 teff, logg, metallicity, model_grid=self.model_grid, **kwargs
                             )
-                        except (ValueError, FileNotFoundError):
-                            if not self.model_grid.startswith("newera-"):
+                        except utils._UnavailableModel:
+                            continue
+                        except FileNotFoundError:
+                            if not (self.model_grid.startswith("newera-") or
+                                    self.model_grid in LEGACY_METALLICITY_SELECTORS):
                                 raise
                             continue
                         bs = spectrum.bin(center, width)
                         fluxes[teff][logg][metallicity] = bs.flux
+        self.points = np.array([(t, g, m) for t, gravities in fluxes.items()
+                                for g, metals in gravities.items() for m in metals]).reshape(-1, 3)
+        if not self.points.size:
+            raise ValueError(f"No native {self.model_grid} models within the requested bounds")
         self.fluxes = fluxes
 
-    def get_spectrum(
+    def get_spectrum(self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET):
+        """Deprecated quantity-returning alias for :meth:`get_flux` through 0.1.x."""
+        warnings.warn("Use BinnedSpectralGrid.get_flux(); get_spectrum() is deprecated through 0.1.x.",
+                      DeprecationWarning, stacklevel=2)
+        return self.get_flux(teff, logg, metallicity, interpolate, feh=feh, mh=mh)
+
+    def get_flux(
         self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET
     ):
         """
@@ -3985,65 +3901,4 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         metallicity = resolve_metallicity(
             metallicity, self.model_grid, feh=feh, mh=mh
         )
-        # First check that the values are within the grid
-        teff_in_grid = self.teff_bds[0] <= teff <= self.teff_bds[1]
-        logg_in_grid = self.logg_bds[0] <= logg <= self.logg_bds[1]
-        metallicity_in_grid = self.metallicity_bds[0] <= metallicity <= self.metallicity_bds[1]
-
-        booleans = [teff_in_grid, logg_in_grid, metallicity_in_grid]
-        params = ["teff", "logg", "metallicity"]
-        inputs = [teff, logg, metallicity]
-        ranges = [self.teff_bds, self.logg_bds, self.metallicity_bds]
-
-        if not all(booleans):
-            message = "Input values are out of grid range.\n\n"
-            for b, p, i, r in zip(booleans, params, inputs, ranges):
-                if not b:
-                    message += f"\tInput {p}: {i}. Valid range: {r}\n"
-            raise ValueError(message)
-
-        if self.model_grid in ("sphinx-i", "sphinx-ii") or self.model_set is not None:
-            if not self.points.size:
-                raise ValueError("BinnedSpectralGrid contains no spectra")
-            if not interpolate:
-                nearest_index = _nearest_available_index(
-                    self.points, (teff, logg, metallicity)
-                )
-                nearest_teff, nearest_logg, nearest_metallicity = self.points[
-                    nearest_index
-                ]
-                return self.fluxes[nearest_teff][nearest_logg][nearest_metallicity]
-            try:
-                return utils.trilinear_interpolate(
-                    self.fluxes,
-                    (self.teffs, self.loggs, self.metallicities),
-                    (teff, logg, metallicity),
-                )
-            except KeyError:
-                if self.model_set is not None:
-                    raise ValueError(
-                        f"Cannot interpolate this MPS-ATLAS {self.model_set} "
-                        "point because the selected set lacks a required corner "
-                        "model."
-                    ) from None
-                if self.model_grid == "sphinx-ii":
-                    raise ValueError("Selected SPHINX II slice lacks a required native corner model.") from None
-                raise ValueError(
-                    "Cannot interpolate this SPHINX point because the selected "
-                    "C/O slice lacks a required corner model."
-                ) from None
-
-        # If not interpolating, then just return the closest point in the grid.
-        if not interpolate:
-            teff = utils.nearest(self.teffs, teff)
-            logg = utils.nearest(self.loggs, logg)
-            metallicity = utils.nearest(self.metallicities, metallicity)
-
-            return self.fluxes[teff][logg][metallicity]
-
-        # Otherwise, interpolate using the helper
-        return utils.trilinear_interpolate(
-            self.fluxes,
-            (self.teffs, self.loggs, self.metallicities),
-            (teff, logg, metallicity),
-        )
+        return _retrieve_grid_flux(self, (teff, logg, metallicity), interpolate)[1]

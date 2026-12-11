@@ -19,7 +19,7 @@ SEDGrid
 -------
 
 .. autoclass:: SEDGrid
-   :members: get_SED
+   :members: get_flux, get_SED
 
 Functions
 ---------

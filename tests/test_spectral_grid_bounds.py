@@ -2,7 +2,7 @@ import numpy as np
 import astropy.units as u
 import pytest
 
-from speclib.core import SpectralGrid
+from speclib import BinnedSpectralGrid, SEDGrid, SpectralGrid, Spectrum
 
 
 def test_spectral_grid_clips_bounds_to_available_grid():
@@ -37,3 +37,24 @@ def test_spectral_grid_clips_bounds_to_available_grid():
     assert np.array_equal(grid.teffs, np.array([3000.0]))
     assert np.array_equal(grid.loggs, np.array([4.0, 4.5]))
     assert np.array_equal(grid.metallicities, np.array([0.0]))
+
+
+@pytest.mark.parametrize("grid_class", [SpectralGrid, BinnedSpectralGrid, SEDGrid])
+@pytest.mark.parametrize("bounds", [(3600., 3500.), (np.nan, 3500.)])
+def test_invalid_bounds_before_model_loading(grid_class, bounds):
+    options = {}
+    if grid_class is BinnedSpectralGrid:
+        options.update(center=[5000.] * u.AA, width=[2.] * u.AA)
+    elif grid_class is SEDGrid:
+        options["filters"] = []
+    with pytest.raises(ValueError, match="teff_bds"):
+        grid_class(bounds, (4., 4.), (0., 0.), **options)
+
+
+def test_grid_rejects_equal_length_shifted_axes(monkeypatch):
+    def load(cls, teff, logg, metallicity, **kwargs):
+        wave = (np.arange(3.) + teff) * u.AA
+        return cls(spectral_axis=wave, flux=np.ones(3) * u.Jy)
+    monkeypatch.setattr(Spectrum, "from_grid", classmethod(load))
+    with pytest.raises(ValueError, match="wavelength axis"):
+        SpectralGrid((3500, 3600), (4., 4.), (0., 0.))

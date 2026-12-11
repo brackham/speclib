@@ -29,8 +29,7 @@ air/vacuum convention. Model surface fluxes are not scaled by stellar radius
 or distance. See :doc:`model_libraries` for loading examples and
 :doc:`../models/index` for each product's conventions.
 
-``wl_min`` and ``wl_max`` crop during loading, excluding samples equal to the
-endpoints. ``wavelength=`` then resamples the cropped spectrum.
+``wl_min`` and ``wl_max`` crop during loading, including both endpoints. ``wavelength=`` then resamples the cropped spectrum.
 
 Common operations
 -----------------
@@ -38,15 +37,24 @@ Common operations
 These methods return new objects:
 
 * :meth:`~speclib.Spectrum.resample` integrates flux into bins inferred from
-  new wavelength centers. ``taper=True`` permits zero throughput beyond the
-  source endpoints; the default does not taper.
+  new wavelength centers. By default each bin must lie within the source samples.
+  A center at a source endpoint averages its available half-bin. With
+  ``taper=True``, flux beyond the sampled range contributes zero to the
+  full-bin mean. Explicit detector coverage always takes precedence.
 * :meth:`~speclib.Spectrum.regularize` resamples onto a linear wavelength
-  axis. Without ``delta_lambda``, it uses the smallest input interval.
+  axis in input order. The default target spacing is the smallest input
+  interval. On an unrestricted axis the method includes both endpoints
+  and takes the integer part of span/target spacing as its point count.
+  With explicit coverage it fits whole bins inside the sampled interval.
 * :meth:`~speclib.Spectrum.bin` returns a :class:`~speclib.BinnedSpectrum`
   with explicit centers, widths, limits, and mean flux densities.
 * :doc:`Resolution methods <resolution>` broaden spectra on the input axis.
 * :meth:`~speclib.Spectrum.select_wavelength` crops a spectrum and any
   declared detector coverage.
+
+Cropping slices the mask and uncertainty together with the samples.
+Resampling, binning and broadening reject user masks and uncertainties.
+Each explicit bin needs two source samples.
 
 Resampling, cropping, and broadening preserve the ``speclib`` class.
 Inherited operations follow specutils behavior; arithmetic can return a

@@ -42,7 +42,10 @@ __all__ = [
     "find_bounds",
     "interpolate",
     "load_flux_array",
-    "load_gaia_format_spectrum",
+    "download_newera_hsr_subset",
+    "download_newera_file",
+    "load_newera_wavelength_array",
+    "load_newera_flux_array",
     "load_sphinx_model_list",
     "load_sphinx_spectrum",
     "trilinear_interpolate",
@@ -586,19 +589,18 @@ def _resolve_newera_tarball(
 
 def download_newera_file(
     teff, logg, metallicity=UNSET, alpha_scale=UNSET, cache_dir=None, verbose=False,
-    *, mh=UNSET, zscale=UNSET
+    *, mh=UNSET
 ):
     """Download one native NewEra [M/H] tuple, without abundance conversion.
 
-    ``metallicity`` is canonical; ``mh`` is its native alias. The upstream
-    storage spelling ``zscale`` remains a deprecated alias.
+    ``metallicity`` is canonical; ``mh`` is its native alias.
     Supply exactly one coordinate form and an explicit ``alpha_scale``.
     Existing positional order is retained.
     """
     if alpha_scale is UNSET:
         raise TypeError("Missing required argument: alpha_scale")
     metallicity = resolve_metallicity(
-        metallicity, "newera-hsr", mh=mh, storage_aliases={"zscale": zscale}
+        metallicity, "newera-hsr", mh=mh
     )
     if cache_dir is None:
         cache_dir = get_library_root() / "newera"
@@ -2549,6 +2551,10 @@ def trilinear_interpolate(fluxes, grid_axes, query_point):
     return c0
 
 
+class _UnavailableModel(ValueError):
+    """A requested native model or required corner is missing."""
+
+
 def load_flux_array(fname, cache_dir, ftp_url):
     """
     Load a flux array.
@@ -2567,7 +2573,9 @@ def load_flux_array(fname, cache_dir, ftp_url):
             download_file(flux_remote_path, flux_local_path)
             flux = fits.getdata(flux_local_path)
         # Some low-G models are missing, e.g., lte05400-0.00+1.0...
-        except URLError:
+        except URLError as exc:
+            if "550" not in str(exc.reason):
+                raise
             flux = None
 
     return flux
@@ -2643,9 +2651,38 @@ def _find_newera_reduced_native_points(
     return found
 
 
+def _nearest_reduced_model(grid_name, alpha, query, axes):
+    """Search native header coordinates in order of increasing metallicity distance."""
+    scales = np.array([np.median(np.diff(axis)) if len(axis) > 1 else 1.0 for axis in axes])
+    best = None
+    best_distance = np.inf
+    for metallicity in sorted(axes[2], key=lambda m: abs(m - query[2])):
+        # No model in a more distant plane can improve the current solution.
+        if ((metallicity - query[2]) / scales[2]) ** 2 > best_distance:
+            break
+        try:
+            path = _newera_reduced_path(metallicity, alpha, grid_name)
+        except FileNotFoundError:
+            continue
+        with path.open() as rows:
+            for line in rows:
+                header = line.split()
+                try:
+                    point = float(header[12]), float(header[13]), metallicity
+                except (IndexError, ValueError):
+                    continue
+                next(rows, None)
+                distance = np.sum(((np.asarray(point) - query) / scales) ** 2)
+                if distance < best_distance or (distance == best_distance and point < best):
+                    best, best_distance = point, distance
+    if best is None:
+        raise _UnavailableModel(f"No native {grid_name} models with alpha={alpha}")
+    return best
+
+
 def load_newera_wavelength_array(
     teff, logg, metallicity=UNSET, alpha=0.0, grid_name="newera-jwst",
-    library_root=None, *, mh=UNSET, z=UNSET
+    library_root=None, *, mh=UNSET
 ):
     """
     Load the wavelength array from a GAIA-format NewEra spectrum file,
@@ -2660,8 +2697,8 @@ def load_newera_wavelength_array(
     metallicity : float
         Native [M/H] coordinate (upstream filename label ``Z``).
         No [Fe/H]-to-[M/H] conversion is performed.
-    mh, z : float, optional
-        Native ``mh`` alias or deprecated storage ``z`` alias.
+    mh : float, optional
+        Native [M/H] alias.
         Supply exactly one coordinate form.
     alpha : float, optional
         Alpha enhancement (e.g., 0.2).
@@ -2686,7 +2723,7 @@ def load_newera_wavelength_array(
     """
     grid_name = _normalize_model_grid(grid_name)
     metallicity = resolve_metallicity(
-        metallicity, grid_name, mh=mh, storage_aliases={"z": z}
+        metallicity, grid_name, mh=mh
     )
     _warn_newera_reduced_alpha(alpha, grid_name)
     filepath = _newera_reduced_path(metallicity, alpha, grid_name, library_root)
@@ -2722,12 +2759,12 @@ def load_newera_wavelength_array(
             # Skip the corresponding flux line
             f.readline()
 
-    raise ValueError(f"No matching spectrum found in file for Teff={teff}, logg={logg}")
+    raise _UnavailableModel(f"No matching spectrum found in file for Teff={teff}, logg={logg}")
 
 
 def load_newera_flux_array(
     teff, logg, metallicity=UNSET, alpha=0.0, grid_name="newera-jwst",
-    library_root=None, *, mh=UNSET, z=UNSET
+    library_root=None, *, mh=UNSET
 ):
     """
     Load a flux array from a bundled GAIA-format NewEra spectrum file,
@@ -2742,8 +2779,8 @@ def load_newera_flux_array(
     metallicity : float
         Native [M/H] coordinate (upstream filename label ``Z``).
         No [Fe/H]-to-[M/H] conversion is performed.
-    mh, z : float, optional
-        Native ``mh`` alias or deprecated storage ``z`` alias.
+    mh : float, optional
+        Native [M/H] alias.
         Supply exactly one coordinate form.
     alpha : float, optional
         Alpha enhancement (e.g., 0.2).
@@ -2768,7 +2805,7 @@ def load_newera_flux_array(
     """
     grid_name = _normalize_model_grid(grid_name)
     metallicity = resolve_metallicity(
-        metallicity, grid_name, mh=mh, storage_aliases={"z": z}
+        metallicity, grid_name, mh=mh
     )
     filepath = _newera_reduced_path(metallicity, alpha, grid_name, library_root)
 
@@ -2896,17 +2933,14 @@ _DEPRECATED_MODEL_GRIDS = {
 }
 
 
-def _normalize_model_grid(value, *, validate=False):
+def _normalize_model_grid(value, *, validate=False, historical=False):
     """Resolve input aliases before dispatch, preserving custom SED labels."""
     selector = value.lower() if isinstance(value, str) else value
     if selector in _DEPRECATED_MODEL_GRIDS:
         replacement = _DEPRECATED_MODEL_GRIDS[selector]
-        warnings.warn(
-            f"Model-grid selector '{value}' is deprecated. Use '{replacement}'.",
-            DeprecationWarning,
-            stacklevel=3,
-        )
-        return replacement
+        if historical:
+            return replacement
+        raise ValueError(f"Model-grid selector '{value}' was removed. Use '{replacement}'.")
     if selector in MPS_ATLAS_SELECTORS:
         return canonical_mps_atlas_selector(selector)
     if selector in VALID_MODELS:
@@ -2916,6 +2950,16 @@ def _normalize_model_grid(value, *, validate=False):
             f'"{value}" model grid not found. Currently supported models are: {VALID_MODELS}'
         )
     return value
+
+
+def _source_identity(explicit, *recorded):
+    """Require a consistent canonical identity across arguments and saved metadata."""
+    labels = [_normalize_model_grid(explicit)]
+    labels.extend(_normalize_model_grid(label, historical=True) for label in recorded)
+    identities = {label for label in labels if label is not None}
+    if len(identities) > 1:
+        raise ValueError(f"Conflicting model identities: {labels}")
+    return next(iter(identities), None)
 
 
 # Shared regular interpolation backbone; native availability is product-specific.

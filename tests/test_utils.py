@@ -203,3 +203,10 @@ def test_download_newera_grid_skips_extraction_by_default(monkeypatch, tmp_path)
 
 def test_download_newera_grid_public_alias():
     assert public_download_newera_grid is utils.download_newera_grid
+
+
+def test_public_utility_exports_resolve():
+    documented = {"download_newera_hsr_subset", "download_newera_file",
+                  "load_newera_wavelength_array", "load_newera_flux_array"}
+    assert documented <= set(utils.__all__)
+    assert all(hasattr(utils, name) for name in utils.__all__)

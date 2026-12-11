@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use `get_flux()` for independent flux quantities from spectral, binned and
+  SED grids. `BinnedSpectralGrid.get_spectrum()` and `SEDGrid.get_SED()` warn
+  through 0.1.x and are scheduled for removal in 0.2. Spectral-grid spectra and
+  specific-intensity selections, including `at_mu()`, are independent. (#121)
+- Interpolation requires bracketing coordinates and all native corners.
+  Use `interpolate=False` for a nearest available model in the selected slice.
+  Grid bounds must be finite and ordered and clip to library limits with a warning.
+- Replace `phoenix`, `sphinx`, and `newera` with `phoenix-aces`, `sphinx-i`,
+  and `newera-hsr`. Use hyphens in the reduced NewEra selectors and replace
+  NewEra `z`/`zscale` keywords with `metallicity`. Existing caches and saved
+  source labels remain usable. Inapplicable physical selections now raise.
+- Unlabeled spectra yield `SED.model_grid=None`. Explicit source labels must
+  agree with recorded metadata. Instrument matching retains the strict
+  `on_invalid="raise"` default. Use `"nan"` with an untrimmed observation
+  and apply `valid_mask` to the model, data and errors together.
 - Variable resolving-power convolution and instrument matching now use up to
   80 adaptive cells per FWHM. At that density, the largest detector-bin
   residual against direct convolution of three PHOENIX spectra fell from
@@ -19,6 +34,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Wavelength regularization respects equivalent units and descending input.
+  Resampling preserves signed flux and checks bin support. Explicit tapering
+  uses zero flux outside the source. Wavelength cuts include their endpoints
+  and slice masks and uncertainties. Binning and resampling reject ancillary
+  state they cannot propagate. (#121)
+- Grid-derived spectra record their stellar coordinates and fixed physical
+  selections. Loading another library no longer changes a spectrum's axes.
+  The documented `speclib.utils` exports are importable.
 - NewEra extraction rejects unsafe paths, symbolic and hard links, and special
   files. On-demand loading caches nested spectra alongside the archive, and
   extraction no longer emits Python's tar filter deprecation warning. (#104)

@@ -247,3 +247,44 @@ def test_spectrum_bin_preserves_container_and_flux_density():
     np.testing.assert_array_equal(result.center, center)
     np.testing.assert_array_equal(result.width, width)
     np.testing.assert_allclose(result.flux.value, 2.)
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_sampling_units_sign_and_edges(descending):
+    wave = np.arange(5000., 5011.) * u.AA
+    if descending:
+        wave = wave[::-1]
+    spec = Spectrum(spectral_axis=wave, flux=np.full(wave.size, -2.) * FLUX_UNIT)
+    grid = spec.regularize(1 * u.AA)
+    same = spec.regularize(0.1 * u.nm)
+    np.testing.assert_array_equal(grid.wavelength, same.wavelength)
+    np.testing.assert_array_equal(grid.wavelength[[0, -1]], wave[[0, -1]])
+    np.testing.assert_allclose(grid.flux.value, -2.)
+    centers = [4999., 5000., 5001.] * u.AA
+    with pytest.raises(ValueError, match="coverage"):
+        spec.resample(centers)
+    np.testing.assert_allclose(spec.resample(centers, taper=True).flux.value, [0., -1., -2.])
+
+
+@pytest.mark.parametrize("ancillary", ["mask", "uncertainty"])
+def test_cropping_preserves_ancillary_state_and_rebinning_rejects_it(ancillary):
+    wave = np.arange(5000., 5010.) * u.AA
+    flux = np.arange(10.) * FLUX_UNIT
+    state = wave.value % 2 == 0 if ancillary == "mask" else StdDevUncertainty(flux)
+    spec = Spectrum(spectral_axis=wave, flux=flux, **{ancillary: state})
+    cropped = spec.select_wavelength(wl_min=wave[3])
+    np.testing.assert_array_equal(cropped.wavelength, wave[3:])
+    if ancillary == "mask":
+        np.testing.assert_array_equal(cropped.mask, spec.mask[3:])
+    else:
+        np.testing.assert_array_equal(cropped.uncertainty.quantity, flux[3:])
+    for op, args in ((spec.resample, (wave[2:-2],)), (spec.bin, (wave[3:4], [3.] * u.AA))):
+        with pytest.raises(NotImplementedError, match="masks or uncertainties"):
+            op(*args)
+
+
+@pytest.mark.parametrize("centers,widths", [([5001, 5002], [2]), ([5001], [-1]), ([5001], [.1])])
+def test_plain_binning_checks_geometry(centers, widths):
+    spec = Spectrum(spectral_axis=np.arange(5000., 5010.) * u.AA, flux=np.ones(10) * FLUX_UNIT)
+    with pytest.raises(ValueError):
+        spec.bin(centers * u.AA, widths * u.AA)
