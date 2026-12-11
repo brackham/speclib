@@ -1,7 +1,6 @@
 """Check tutorial navigation and downloads without executing model workflows."""
 
 from base64 import b64decode
-import ast
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
@@ -32,20 +31,16 @@ def test_tutorial_pages_and_notebook_downloads(tmp_path, monkeypatch):
     source = tmp_path / "source"
     tutorials = source / "tutorials"
     tutorials.mkdir(parents=True)
-    theme_options = next(
-        ast.literal_eval(node.value)
-        for node in ast.parse((docs / "conf.py").read_text()).body
-        if isinstance(node, ast.Assign)
-        and any(isinstance(target, ast.Name) and target.id == "html_theme_options"
-                for target in node.targets)
-    )
-    (source / "conf.py").write_text(
-        'extensions = ["_notebook_downloads", "myst_nb"]\n'
-        'nb_execution_mode = "off"\n'
-        'html_theme = "furo"\n'
-        f'html_theme_options = {theme_options!r}\n'
-        f'templates_path = [{str(docs / "_templates")!r}]\n'
-    )
+    revision = "ab12" * 10
+    monkeypatch.setenv("READTHEDOCS_GIT_COMMIT_HASH", revision)
+    monkeypatch.setenv("SPECLIB_LIBRARY_PATH", str(tmp_path))
+    shutil.copyfile(docs / "conf.py", source / "conf.py")
+    with (source / "conf.py").open("a") as config:
+        config.write(
+            '\nextensions = ["_notebook_downloads", "myst_nb"]\n'
+            'nb_execution_mode = "off"\n'
+            f'templates_path = [{str(docs / "_templates")!r}]\n'
+        )
     (source / "index.rst").write_text(
         "Documentation\n=============\n\n.. toctree::\n\n"
         "   installation\n   tutorials/index\n\n"
@@ -117,7 +112,7 @@ def test_tutorial_pages_and_notebook_downloads(tmp_path, monkeypatch):
         view_buttons = [a for a in page_links.anchors if "github-view" in a.get("class", "").split()]
         assert len(view_buttons) == 1
         assert view_buttons[0]["href"] == (
-            f"https://github.com/brackham/speclib/blob/main/docs/tutorials/{filename}?plain=true"
+            f"https://github.com/brackham/speclib/blob/{revision}/docs/tutorials/{filename}?plain=true"
         )
         assert view_buttons[0]["aria-label"] == "View this page on GitHub"
         assert 'class="github-icon"' in controls

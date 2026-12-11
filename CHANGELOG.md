@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Install the distribution as `astrospeclib` and continue to use
+  `import speclib`. When migrating from a GitHub beta, use a fresh
+  environment or uninstall the old `speclib` distribution first. (#123)
+
 - Use `get_flux()` for independent flux quantities from spectral, binned and
   SED grids. `BinnedSpectralGrid.get_spectrum()` and `SEDGrid.get_SED()` warn
   through 0.1.x and are scheduled for removal in 0.2. Spectral-grid spectra and

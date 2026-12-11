@@ -7,12 +7,13 @@ from pathlib import Path
 import tomllib
 
 try:
-    __version__ = version("speclib")
+    __version__ = version("astrospeclib")
 except PackageNotFoundError:
     try:
         with open(Path(__file__).resolve().parents[2] / "pyproject.toml", "rb") as f:
-            __version__ = tomllib.load(f)["project"]["version"]
-    except Exception:
+            _project = tomllib.load(f)["project"]
+        __version__ = _project["version"] if _project["name"] == "astrospeclib" else "unknown"
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
         __version__ = "unknown"
 
 from .core import (
