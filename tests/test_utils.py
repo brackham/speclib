@@ -1,6 +1,10 @@
+from io import BytesIO
+from urllib.response import addinfourl
+
 from speclib import download_newera_grid as public_download_newera_grid
 from speclib.utils import nearest, trilinear_interpolate
 import speclib.utils as utils
+from astropy.io import fits
 import numpy as np
 import pytest
 
@@ -210,3 +214,63 @@ def test_public_utility_exports_resolve():
                   "load_newera_wavelength_array", "load_newera_flux_array"}
     assert documented <= set(utils.__all__)
     assert all(hasattr(utils, name) for name in utils.__all__)
+
+
+def test_phoenix_download_urls_and_cache(tmp_path, monkeypatch):
+    from speclib import Spectrum
+
+    monkeypatch.setenv("SPECLIB_LIBRARY_PATH", str(tmp_path))
+    monkeypatch.setitem(utils.GRID_POINTS, "phoenix-aces", {
+        "grid_teffs": np.array([3500]), "grid_loggs": np.array([4.5]),
+        "grid_metallicities": np.array([-0.0]),
+    })
+    urls = []
+
+    def download(url, destination, verbose=True):
+        urls.append(url)
+        fits.writeto(destination, np.array([5000., 5100., 5200.]), overwrite=True)
+
+    monkeypatch.setattr(utils, "download_file", download)
+    root = "ftp://phoenix.astro.physik.uni-goettingen.de/HiResFITS"
+    filename = "lte03500-4.50-0.0.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits"
+    flux_url = f"{root}/PHOENIX-ACES-AGSS-COND-2011/Z-0.0/{filename}"
+    Spectrum.from_grid(3500, 4.5, 0.)
+    utils.download_phoenix_grid()
+    assert urls == [f"{root}/WAVE_PHOENIX-ACES-AGSS-COND-2011.fits", flux_url]
+    urls.clear()
+    utils.download_phoenix_grid(overwrite=True)
+    assert urls == [flux_url]
+
+
+@pytest.mark.parametrize("previous", [None, b"previous spectrum"])
+def test_download_file_failure_and_retry(tmp_path, monkeypatch, previous):
+    target = tmp_path / "spectrum.fits"
+    if previous is not None:
+        target.write_bytes(previous)
+    url = "https://example.org/spectrum.fits"
+    complete = b"complete spectrum"
+
+    class Interrupted(BytesIO):
+        def read(self, size):
+            if self.tell():
+                raise ConnectionError("transfer interrupted")
+            return super().read(size)
+
+    # A short response can reach EOF normally or raise during the next read.
+    partial = BytesIO(b"partial") if previous is None else Interrupted(b"partial")
+    streams = iter([partial, BytesIO(complete)])
+
+    def open_response(request):
+        assert request == url
+        return addinfourl(next(streams), {"Content-Length": str(len(complete))}, url)
+
+    monkeypatch.setattr(utils.urllib.request, "urlopen", open_response)
+    with pytest.raises(OSError):
+        utils.download_file(url, target)
+    if previous is None:
+        assert not target.exists()
+    else:
+        assert target.read_bytes() == previous
+    utils.download_file(url, target)
+    assert target.read_bytes() == complete
+    assert list(tmp_path.iterdir()) == [target]

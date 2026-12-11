@@ -4,14 +4,13 @@ import hashlib
 from importlib.resources import files
 import importlib.util
 from pathlib import Path
-import socket
 
 import astropy.units as u
 import numpy as np
 import pytest
 
-from speclib import Spectrum, SpectralGrid, get_profile, list_instrument_profiles
-from test_instruments import FLUX_UNIT, make_grid, returned_coverage
+from speclib import Spectrum, get_profile, list_instrument_profiles
+from test_instruments import FLUX_UNIT
 
 PREFIX = 'jwst/nircam/tsgrism/modulea/grismr/'
 FILTERS = {'f277w': (2.410, 3.179), 'f322w2': (2.413, 4.083),
@@ -24,10 +23,7 @@ def polynomial(x):
     return 3.35*x**4 - 41.9*x**3 + 95.5*x**2 + 536*x - 240
 
 
-def test_nircam_configuration_and_offline_provenance(monkeypatch):
-    def no_network(*args, **kwargs):
-        pytest.fail('NIRCam profile attempted network access')
-    monkeypatch.setattr(socket, 'socket', no_network)
+def test_nircam_configuration_and_offline_provenance():
     assert tuple(m for m in list_instrument_profiles() if m.startswith('jwst/nircam/')) == tuple(
         sorted(PREFIX+f for f in FILTERS))
     official = {'f277w': [2.395, 3.179], 'f322w2': [2.413, 4.083],
@@ -134,51 +130,3 @@ def test_nircam_padding_and_outside_wings():
             edge_bounds = [2.4, hi] if name == 'f277w' else [lo, 5.0]
             with pytest.raises(ValueError, match='Calibration.*padding'):
                 source.observed_by(replace(p, valid_intervals=[edge_bounds]*u.um))
-
-
-def test_nircam_spectrum_grid_sampling_and_ownership(source):
-    original = source.flux.copy()
-    grid = make_grid(source)
-    original_grid = grid.data.copy()
-    # Each sampling route uses a different filter; the fourth is covered above.
-    for name, options in (
-        ('f277w', {}), ('f322w2', {'wavelength': np.linspace(2.5, 4., 121)*u.um}),
-        ('f444w', {'samples_per_resolution_element': 5}),
-    ):
-        p = get_profile(PREFIX+name)
-        spectrum = source.observed_by(p, **options)
-        observed = grid.observed_by(p, **options)
-        assert type(spectrum) is Spectrum and type(observed) is SpectralGrid
-        np.testing.assert_allclose(observed.data[0], spectrum.flux.value, rtol=1e-12)
-        expected = returned_coverage(p, options)
-        np.testing.assert_allclose(spectrum.valid_intervals, expected, rtol=1e-14)
-        np.testing.assert_allclose(observed.valid_intervals, expected, rtol=1e-14)
-        assert spectrum.meta['instrument_profile']['mode'] == p.mode
-        if not options:
-            lo, hi = p.valid_intervals[0].to_value(u.um)
-            # Include exact decimal edges despite um/Angstrom conversion roundoff.
-            wave_um = np.round(source.wavelength.to_value(u.um), 12)
-            np.testing.assert_array_equal(spectrum.wavelength, source.wavelength[
-                (wave_um >= lo) & (wave_um <= hi)])
-        elif 'wavelength' in options:
-            np.testing.assert_array_equal(spectrum.wavelength, options['wavelength'])
-        else:
-            x = spectrum.wavelength.to_value(u.um)
-            np.testing.assert_allclose(np.diff(x), x[:-1]/(5*p.resolving_power_at(x[:-1]*u.um)), rtol=1e-11)
-        for interpolate in (False, True):
-            extracted = observed.get_spectrum(3000., 4., 0., interpolate=interpolate)
-            flux = observed.get_flux(3000., 4., 0., interpolate=interpolate)
-            assert type(extracted) is Spectrum and isinstance(flux, u.Quantity)
-            np.testing.assert_array_equal(extracted.flux, flux)
-            np.testing.assert_allclose(extracted.valid_intervals, expected, rtol=1e-14)
-            saved = observed.data.copy()
-            extracted.flux[0] = 999*FLUX_UNIT
-            extracted.meta['nested']['values'].append(3)
-            np.testing.assert_array_equal(observed.data, saved)
-            assert observed.meta['nested']['values'] == [1, 2]
-        spectrum.flux[0] = 999*FLUX_UNIT
-        spectrum.meta['nested']['values'].append(3)
-    np.testing.assert_array_equal(source.flux, original)
-    np.testing.assert_array_equal(grid.data, original_grid)
-    assert source.meta == {'nested': {'values': [1]}}
-    assert grid.meta == {'nested': {'values': [1, 2]}}

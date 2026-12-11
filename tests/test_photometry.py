@@ -196,7 +196,7 @@ def test_real_calibrations_and_sed_provenance(svo_cache, monkeypatch):
     assert j.zeropoint_flux_err is None
     assert j.get_zeropoint("AB") == 3631 * u.Jy
     st = j.get_zeropoint("ST").to_value(FLAM, u.spectral_density(j.wl_pivot))
-    assert st == pytest.approx(3.631e-9, rel=1e-6)
+    assert st == pytest.approx(3.631e-9, rel=1e-6, abs=0)
     mean, sigma = mag_to_flux(5, j)
     assert mean == j.zeropoint_flux / 100 and sigma == 0 * u.Jy
     assert j.mag_system == "Vega"

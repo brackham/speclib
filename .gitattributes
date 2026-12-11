@@ -1,0 +1,2 @@
+# Preserve the bytes of checksum-verified calibration tables on every platform.
+src/speclib/data/instruments/*.csv text eol=lf

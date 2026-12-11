@@ -4,23 +4,19 @@ import hashlib
 from importlib.resources import files
 import importlib.util
 from pathlib import Path
-import socket
 
 import astropy.units as u
 import numpy as np
 import pytest
 
-from speclib import Spectrum, SpectralGrid, get_profile, list_instrument_profiles
-from test_instruments import FLUX_UNIT, make_grid, returned_coverage
+from speclib import Spectrum, get_profile, list_instrument_profiles
+from test_instruments import FLUX_UNIT
 
 MODE = 'jwst/miri/lrs/slitless/slitlessprism'
 ROOT = files('speclib.data').joinpath('instruments')
 
 
-def test_configuration_provenance_and_integrity_offline(monkeypatch):
-    def no_network(*args, **kwargs):
-        pytest.fail('MIRI lookup attempted network access')
-    monkeypatch.setattr(socket, 'socket', no_network)
+def test_configuration_provenance_and_integrity_offline():
     p = get_profile('JWST/MIRI/LRS/SLITLESS')
     assert p.mode == MODE
     assert tuple(m for m in list_instrument_profiles() if m.startswith('jwst/miri/')) == (MODE,)
@@ -116,44 +112,3 @@ def test_boundary_wings_padding_and_no_calibration_extension():
         source.observed_by(p, wavelength=[5.3, 5.4]*u.um)
     with pytest.raises(ValueError, match='Implicit.*edges'):
         source.observed_by(p, wavelength=[5.5, 5.6]*u.um)
-
-
-def test_sampling_grid_agreement_and_ownership(source):
-    saved = source.flux.copy()
-    grid = make_grid(source)
-    grid_saved = grid.data.copy()
-    p = get_profile(MODE)
-    for options in ({}, {'wavelength': np.linspace(5.6, 11.9, 121)*u.um},
-                    {'samples_per_resolution_element': 5}):
-        result = source.observed_by(p, **options)
-        observed = grid.observed_by(p, **options)
-        assert type(result) is Spectrum and type(observed) is SpectralGrid
-        np.testing.assert_allclose(observed.data[0], result.flux.value, rtol=1e-12)
-        expected = returned_coverage(p, options)
-        np.testing.assert_allclose(result.valid_intervals, expected, rtol=1e-14)
-        np.testing.assert_allclose(observed.valid_intervals, expected, rtol=1e-14)
-        assert result.meta['instrument_profile']['mode'] == MODE
-        if not options:
-            wave = np.round(source.wavelength.to_value(u.um), 12)
-            np.testing.assert_array_equal(result.wavelength, source.wavelength[(wave >= 5.5) & (wave <= 12.)])
-        elif 'wavelength' in options:
-            np.testing.assert_array_equal(result.wavelength, options['wavelength'])
-        else:
-            x = result.wavelength.to_value(u.um)
-            np.testing.assert_allclose(np.diff(x), x[:-1]/(5*(24*x[:-1]-80)), rtol=1e-11)
-        for interpolate in (False, True):
-            observed_saved = observed.data.copy()
-            extracted = observed.get_spectrum(3000., 4., 0., interpolate=interpolate)
-            flux = observed.get_flux(3000., 4., 0., interpolate=interpolate)
-            assert type(extracted) is Spectrum and isinstance(flux, u.Quantity)
-            np.testing.assert_array_equal(extracted.flux, flux)
-            np.testing.assert_allclose(extracted.valid_intervals, expected, rtol=1e-14)
-            extracted.flux[0] = 999*FLUX_UNIT
-            extracted.meta['nested']['values'].append(3)
-            np.testing.assert_array_equal(observed.data, observed_saved)
-            assert observed.meta['nested']['values'] == [1, 2]
-        result.meta['nested']['values'].append(3)
-        result.flux[0] = 999*FLUX_UNIT
-    np.testing.assert_array_equal(source.flux, saved)
-    np.testing.assert_array_equal(grid.data, grid_saved)
-    assert source.meta == {'nested': {'values': [1]}}

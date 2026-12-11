@@ -53,6 +53,16 @@ differences, SpecLib divided by synphot minus one. [Synphot definitions](https:/
 | WISE/WISE.W1 | +1.1 × 10⁻⁹ |
 | JWST/NIRCam.F200W | +3.0 × 10⁻¹⁰ |
 
+Reproduce the continuum comparison with the two pinned tutorial snapshots:
+
+```sh
+SPECLIB_LIBRARY_PATH=docs/tutorials/_data poetry run python scripts/photometry/validate.py Generic/Johnson.V 2MASS/2MASS.J
+```
+
+For the other profiles in the table, use a library root containing those SVO
+snapshots and pass their filter IDs. Missing snapshots require service access.
+Each output row includes the snapshot digest and fractional difference from synphot.
+
 For comparison to beta 15 (commit `868391d`), 20,001 uniform source samples
 covered the union of old and new wavelength ranges plus 50 Å on either side.
 Flat, linear-in-wavelength and 4500 K continua gave changes of −2.77 ppm in J

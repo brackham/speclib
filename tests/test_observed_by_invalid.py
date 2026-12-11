@@ -6,30 +6,13 @@ import warnings
 import astropy.units as u
 import numpy as np
 import pytest
-from scipy.interpolate import NearestNDInterpolator
 from synphot.binning import calculate_bin_edges
 
-from speclib import InstrumentProfile, Spectrum, SpectralGrid, get_profile
+from grid_helpers import make_grid
+
+from speclib import InstrumentProfile, Spectrum, get_profile
 
 FLUX_UNIT = u.erg / u.s / u.cm**2 / u.AA
-
-
-def make_grid(spectrum):
-    grid = SpectralGrid.__new__(SpectralGrid)
-    grid.model_grid = 'phoenix-aces'
-    grid.wavelength = spectrum.wavelength.copy()
-    grid.unit = spectrum.flux.unit
-    grid.points = np.array([[3000., 4., 0.], [3100., 4., 0.]])
-    grid.teffs, grid.loggs, grid.metallicities = (
-        np.array([3000., 3100.]), np.array([4.]), np.array([0.]))
-    grid.teff_bds, grid.logg_bds, grid.metallicity_bds = (
-        (3000., 3100.), (4., 4.), (0., 0.))
-    grid.fluxes = {3000.: {4.: {0.: spectrum.flux.copy()}},
-                   3100.: {4.: {0.: 3 * spectrum.flux}}}
-    grid.data = np.vstack([spectrum.flux.value, 3 * spectrum.flux.value])
-    grid.meta = {}
-    grid.interpolator = NearestNDInterpolator(grid.points, grid.data)
-    return grid
 
 
 def expected_valid(profile, centers):
@@ -206,7 +189,7 @@ def test_real_modes_untrimmed_arrays(broad_source, mode, limits, descending):
     valid = expected_valid(profile, centers)
     n_invalid = np.count_nonzero(~valid)
     assert valid.any()
-    for target in (broad_source, make_grid(broad_source)):
+    for target in (broad_source, make_grid(broad_source, 3 * broad_source.flux)):
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter('always')
             result = target.observed_by(profile, wavelength=centers, on_invalid='nan')
@@ -217,15 +200,16 @@ def test_real_modes_untrimmed_arrays(broad_source, mode, limits, descending):
             assert mode in str(mine[0].message) and f'{n_invalid} of 120' in str(mine[0].message)
         np.testing.assert_array_equal(result.wavelength, centers)
         np.testing.assert_array_equal(result.valid_mask, valid)
-        flux = result.flux if isinstance(result, Spectrum) else None
-        if flux is None:
+        if isinstance(result, Spectrum):
+            rows = [result.flux.value]
+            expected = [1.]
+        else:
             assert result.data.shape == (2, 120)
             rows = result.data
-        else:
-            rows = flux.value[None]
-        assert np.all(np.isnan(rows[:, ~valid]))
-        np.testing.assert_allclose(rows[:, valid], rows[:, valid] * 0 + np.array([[1.], [3.]])[:rows.shape[0]]
-                                   if rows.shape[0] == 2 else 1., rtol=5e-3)
+            expected = [1., 3.]
+        for row, level in zip(rows, expected, strict=True):
+            assert np.all(np.isnan(row[~valid]))
+            np.testing.assert_allclose(row[valid], level, rtol=5e-3)
         # Modeled coverage never spans a detector gap or unsupported region.
         for low, high in result.valid_intervals.to_value(u.um):
             assert any(a <= low and high <= b
@@ -269,7 +253,8 @@ def test_grid_shares_mask_and_downstream_interpolation(source, irregular):
     with pytest.warns(UserWarning) as record:
         spec = source.observed_by(narrow, wavelength=irregular, on_invalid='nan')
     with pytest.warns(UserWarning) as grid_record:
-        grid = make_grid(source).observed_by(narrow, wavelength=irregular, on_invalid='nan')
+        grid = make_grid(source, 3 * source.flux).observed_by(
+            narrow, wavelength=irregular, on_invalid='nan')
     assert len(grid_record) == 1 and len(record) == 1
     valid = spec.valid_mask
     np.testing.assert_array_equal(grid.valid_mask, valid)

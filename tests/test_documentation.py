@@ -26,6 +26,7 @@ class Links(HTMLParser):
 
 
 def test_tutorial_pages_and_notebook_downloads(tmp_path, monkeypatch):
+    monkeypatch.setenv("JUPYTER_PLATFORM_DIRS", "1")
     docs = Path(__file__).resolve().parents[1] / "docs"
     monkeypatch.syspath_prepend(str(docs))
     source = tmp_path / "source"

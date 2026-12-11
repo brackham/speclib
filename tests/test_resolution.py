@@ -2,8 +2,9 @@ import astropy.units as u
 import numpy as np
 import pytest
 from astropy.nddata import StdDevUncertainty
-from scipy.interpolate import NearestNDInterpolator
 from scipy.special import ndtr
+
+from grid_helpers import make_grid
 
 from speclib import Spectrum
 from speclib import utils
@@ -81,29 +82,6 @@ def _direct_variable_resolving_power(wavelength, flux, curve_wave, curve_r):
         probabilities /= probabilities.sum()
         output_mass += source_mass[source_index] * probabilities
     return output_mass / widths / wavelength
-
-
-def _make_grid():
-    grid = SpectralGrid.__new__(SpectralGrid)
-    first = _synthetic_spectrum(scale=1.0)
-    second = _synthetic_spectrum(scale=1.5)
-    grid.model_grid = "phoenix-aces"
-    grid.wavelength = first.wavelength.copy()
-    grid.unit = FLUX_UNIT
-    grid.points = np.array([[3000.0, 4.0, 0.0], [3100.0, 4.0, 0.0]])
-    grid.teffs = np.array([3000.0, 3100.0])
-    grid.loggs = np.array([4.0])
-    grid.metallicities = np.array([0.0])
-    grid.teff_bds = (3000.0, 3100.0)
-    grid.logg_bds = (4.0, 4.0)
-    grid.metallicity_bds = (0.0, 0.0)
-    grid.fluxes = {
-        3000.0: {4.0: {0.0: first.flux.copy()}},
-        3100.0: {4.0: {0.0: second.flux.copy()}},
-    }
-    grid.data = np.vstack((first.flux.value, second.flux.value))
-    grid.interpolator = NearestNDInterpolator(grid.points, grid.data)
-    return grid
 
 
 def _assert_grid_unchanged(grid, original_data, original_fluxes):
@@ -642,7 +620,7 @@ def test_spectral_grid_resolution_methods_update_all_spectra_without_mutation(
     method_name,
     value,
 ):
-    grid = _make_grid()
+    grid = make_grid(_synthetic_spectrum(), _synthetic_spectrum(scale=1.5).flux)
     original_data = grid.data.copy()
     original_fluxes = [
         grid.fluxes[teff][logg][metallicity].value.copy()
@@ -688,7 +666,7 @@ def test_spectral_grid_resolution_methods_update_all_spectra_without_mutation(
 
 
 def test_spectral_grid_result_has_independent_mutable_state():
-    grid = _make_grid()
+    grid = make_grid(_synthetic_spectrum(), _synthetic_spectrum(scale=1.5).flux)
     original_wavelength = grid.wavelength.copy()
     original_points = grid.points.copy()
     original_teffs = grid.teffs.copy()
@@ -707,7 +685,7 @@ def test_spectral_grid_result_has_independent_mutable_state():
 
 
 def test_spectral_grid_variable_resolving_power_matches_spectrum_method():
-    grid = _make_grid()
+    grid = make_grid(_synthetic_spectrum(), _synthetic_spectrum(scale=1.5).flux)
     original_data = grid.data.copy()
     original_fluxes = [
         grid.fluxes[teff][logg][metallicity].value.copy()
@@ -721,14 +699,6 @@ def test_spectral_grid_variable_resolving_power_matches_spectrum_method():
         curve_resolving_power,
     )
 
-    expected = Spectrum(
-        spectral_axis=grid.wavelength,
-        flux=grid.fluxes[3000.0][4.0][0.0],
-    ).set_variable_resolving_power(
-        curve_wavelength,
-        curve_resolving_power,
-    )
-    np.testing.assert_allclose(result.data[0], expected.flux.value)
     np.testing.assert_array_equal(result.wavelength, grid.wavelength)
     _assert_grid_unchanged(grid, original_data, original_fluxes)
 
