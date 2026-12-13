@@ -13,7 +13,9 @@
 
 `speclib` supports Python 3.11–3.13.
 
-Install a specific release (e.g., `0.1.0b16`):
+The PyPI distribution name is `astrospeclib`. After the first PyPI release, install it with `python -m pip install astrospeclib` and use `import speclib`. The unrelated PyPI project named `speclib` uses the same import name and needs a separate environment.
+
+To install the published GitHub beta in a fresh environment:
 
 ```bash
 python -m pip install git+https://github.com/brackham/speclib.git@v0.1.0b16
@@ -25,7 +27,7 @@ Or install the latest development version from `main`:
 python -m pip install git+https://github.com/brackham/speclib.git@main
 ```
 
-The development version may contain changes not yet included in a release. See the [installation guide](https://speclib.readthedocs.io/en/latest/installation.html) for additional options.
+When moving from a GitHub beta to the renamed distribution, use a fresh environment or remove the old beta before installation. See the [installation guide](https://speclib.readthedocs.io/en/latest/installation.html) for migration and cache reuse.
 
 ## Documentation
 
@@ -42,4 +44,4 @@ Please also cite the underlying stellar model libraries used in your analysis. S
 
 ## License
 
-`speclib` is distributed under the [MIT License](LICENSE).
+`speclib` code is distributed under the [MIT License](LICENSE). Downloaded model grids and filter profiles retain their upstream terms. Bundled instrument tables carry [calibration attributions](src/speclib/data/instruments/NOTICE.md).

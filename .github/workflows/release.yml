@@ -1,0 +1,105 @@
+name: Release speclib
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.repository == 'brackham/speclib' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.verify.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tag, version, release notes and main ancestry
+        id: verify
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = tag
+          git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME" > notes.md
+          test -s notes.md
+          python3 - <<'PY'
+          import os, re, tomllib
+          from pathlib import Path
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          assert os.environ["GITHUB_REF_NAME"] == f"v{version}"
+          match = re.fullmatch(r"\d+\.\d+\.\d+((?:b|rc)\d+)?", version)
+          assert match, f"Unexpected release version {version}"
+          assert re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}$", Path("CHANGELOG.md").read_text(), re.M)
+          assert Path("notes.md").read_text().strip(), "Supply a release summary in the annotated tag"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"prerelease={str(bool(match[1])).lower()}", file=output)
+          PY
+          version="${GITHUB_REF_NAME#v}"
+          printf '\nInstall with `python -m pip install astrospeclib==%s`.\n\n[Changelog](%s/%s/blob/%s/CHANGELOG.md)\n' \
+            "$version" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: notes.md
+
+  distributions:
+    needs: tag
+    uses: ./.github/workflows/installation.yml
+
+  testpypi:
+    needs: distributions
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    needs: testpypi
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distributions
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+
+  github:
+    needs: [tag, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distributions
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+      - name: Publish GitHub release with the tested files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.tag.outputs.prerelease }}
+        run: |
+          flags=()
+          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "speclib $GITHUB_REF_NAME" --notes-file notes.md "${flags[@]}" dist/*

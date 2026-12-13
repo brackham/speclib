@@ -110,3 +110,8 @@ All pull requests must follow `.github/pull_request_template.md`, which is the a
 - Dependency and API changes must be reflected in the code and package metadata of the next published release.
 - Increment the prerelease identifier when preparing a new prerelease.
 - Ensure the changelog accurately summarizes changes included in the release.
+- Follow the maintainer checklist in `CONTRIBUTING.md` for release preparation and external setup.
+- Use `astrospeclib` for distribution metadata, installation and version lookup. Retain `speclib` for the Python namespace, software identity, repository, documentation, citations, caches and environment variables.
+- Require explicit publication authorization before pushing an annotated `v<version>` tag. The tag must match the bare Python version on a reviewed commit on main. Its annotation supplies the concise release summary.
+- The release workflow verifies the wheel and sdist, then publishes the same files to TestPyPI and PyPI using environment-scoped Trusted Publishing. Attach both to the GitHub release titled `speclib v<version>`, with installation instructions and a tagged changelog link. Mark betas and RCs as prereleases.
+- Confirm the version-specific Read the Docs build and Zenodo archival under the existing concept DOI; record the exact release DOI for citation.

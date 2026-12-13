@@ -3,17 +3,17 @@ Citation
 
 If ``speclib`` contributes to published work, cite both:
 
-#. the archived Zenodo release corresponding to the version used,
-   `doi:10.5281/zenodo.7868049 <https://doi.org/10.5281/zenodo.7868049>`_; and
+#. the Zenodo record for the version used; and
 #. Rackham & de Wit (2024), *Toward Robust Corrections for Stellar
    Contamination in JWST Exoplanet Transmission Spectra*,
    `doi:10.3847/1538-3881/ad5833
    <https://doi.org/10.3847/1538-3881/ad5833>`_.
 
-This is the repository's preferred citation guidance as recorded in
-``CITATION.cff``. The Zenodo concept DOI resolves to the release archive; cite
-the exact version used where your reference manager supports version-specific
-metadata.
+The `concept DOI <https://doi.org/10.5281/zenodo.7868049>`_ in
+``CITATION.cff`` identifies speclib across releases. Open the archive's
+version list and select the tag matching ``speclib.__version__``. For example,
+`v0.1.0b16 <https://doi.org/10.5281/zenodo.24949647>`_ has version DOI
+``10.5281/zenodo.24949647``.
 
 Model library citations
 -----------------------
@@ -48,6 +48,22 @@ Also cite the data product underlying your result:
 
 See :doc:`models/index` for the exact product that each selector loads. The
 repository's contribution-credit policy is available on :doc:`contributing`.
+
+Data licenses and attribution
+-----------------------------
+
+The MIT license covers speclib's software. Models are downloaded into the
+library cache from the archives cited above. The SPHINX I and II records and
+both NewEra records specify CC BY 4.0. The three Edmond records for MPS-ATLAS,
+Smitha and Kostogryz specify CC0 1.0. Cite the authors and version of each
+dataset you use. For PHOENIX-ACES, a redistribution license for the original
+FITS library could not be verified; consult the
+`Göttingen archive <https://phoenix.astro.physik.uni-goettingen.de/>`_
+before redistributing cached spectra.
+
+Instrument tables ship with the software. Their source records, conversion
+methods, and acknowledgments are described in :doc:`user_guide/instrument_provenance`
+and in ``speclib/data/instruments/NOTICE.md`` in the installed package.
 
 Filter profiles
 ---------------
