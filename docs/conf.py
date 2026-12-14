@@ -20,7 +20,7 @@ from _instrument_tables import write_tables
 
 write_tables(Path(__file__).resolve().parent)
 
-project = "speclib"
+project = "Speclib"
 copyright = "2021–2026, Benjamin V. Rackham"
 author = "Benjamin V. Rackham"
 release = speclib.__version__
@@ -45,8 +45,9 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 templates_path = ["_templates"]
 autosummary_generate = True
 autodoc_typehints = "description"
-# Grid constructors document their parameters in __init__.
-autoclass_content = "both"
+# The class already heads each group in the page navigation.
+toc_object_entries_show_parents = "hide"
+autodoc_member_order = "bysource"
 
 # Notebook kernels inherit the tutorial-only SVO snapshots during the build.
 os.environ["SPECLIB_LIBRARY_PATH"] = str(Path(__file__).parent.resolve() / "tutorials/_data")
@@ -63,7 +64,7 @@ nb_execution_raise_on_error = True
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = "furo"
-html_title = f"speclib {release}"
+html_title = f"Speclib {release}"
 html_theme_options = {
     "top_of_page_buttons": ["view"],
     "source_repository": "https://github.com/brackham/speclib/",

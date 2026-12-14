@@ -1,13 +1,16 @@
 Specific-intensity spectra and grids
 =====================================
 
+See :doc:`../user_guide/specific_intensities` for a comparison of
+disk positions and :doc:`../models/kostogryz2026` for available models.
+
 .. currentmodule:: speclib
 
 SpecificIntensitySpectrum
 -------------------------
 
 .. autoclass:: SpecificIntensitySpectrum
-   :members: intensity, from_library, select_wavelength, resample, regularize,
+   :members: intensity, from_library, valid_intervals, valid_mask, observed_by, select_wavelength, resample, regularize,
              set_spectral_resolution, set_spectral_resolving_power,
              set_variable_resolving_power, bin
    :show-inheritance:

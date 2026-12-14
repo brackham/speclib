@@ -5,7 +5,7 @@ Family and version
 ------------------
 
 NewEra is one PHOENIX/1D family with several derived spectral products.
-``speclib`` targets the NewEra V3 spectra in **FDR release 3.5**,
+Speclib targets the NewEra V3 spectra in **FDR release 3.5**,
 `record 18108 <https://doi.org/10.25592/uhhfdm.18108>`_. V3 denotes the
 model/spectral-product version; 3.5 denotes the repository release. The model
 grid is described by `Hauschildt et al. (2025)
@@ -17,7 +17,7 @@ The published overall coverage is 2300--12000 K, log g = 0.0--6.0, and
 [M/H] = -4.0--+0.5. The paper describes a nominal temperature spacing of
 100 K below 8000 K and 200 K above. The released V3 inventory instead has a
 regular backbone of **2300--7000 K by 100 K, then 7200--12000 K by 200 K**;
-``speclib`` uses this released sequence for interpolation/grid construction.
+Speclib uses this released sequence for interpolation/grid construction.
 Log g spacing is 0.5 dex and metallicity spacing is 0.5 dex. For
 -2.0 <= [M/H] <= 0.0, a subset has [alpha/Fe] from -0.2 to +1.2 in 0.2 dex
 steps. The scientific grid is explicitly incomplete because some static
@@ -79,17 +79,17 @@ The reduced products use ``newera_gaia``, ``newera_jwst``, and
 
 .. code-block:: python
 
-   from speclib import Spectrum, download_newera_grid
+   from speclib import Spectrum
 
-   download_newera_grid("newera-gaia")  # cache tarball; do not extract all
    spectrum = Spectrum.from_grid(
        4000, 4.5, metallicity=0.0,
        model_grid="newera-gaia",
        interpolate=False,
    )
 
-Each flavor is cached in its own directory. By default
-:func:`~speclib.download_newera_grid` retains the tarball without extraction.
+To prefetch a reduced product, pass its selector to
+:func:`~speclib.download_newera_grid`. By default
+the downloader retains the tarball without extraction.
 The loader extracts the requested metallicity/alpha text member on demand.
 It stores the text file beside the tarball for reuse.
 For every NewEra selector, ``metallicity`` is native [M/H] and ``mh`` is a
@@ -97,18 +97,22 @@ native alias. No [Fe/H]-to-[M/H] conversion is performed. Returned spectra
 record ``meta["metallicity"]`` and ``meta["metallicity_type"] = "mh"``.
 The upstream ``Z`` filename label denotes [M/H].
 
-The HSR filter helper uses ``metallicity_range``:
+To prefetch a single HSR model, restrict all four coordinates. The
+2600 K model below has 13,149,991 wavelength samples spanning 900 Å to
+930 µm. The HDF5 files supply wavelengths in Å and flux density per cm
+of wavelength. The loader converts the latter to erg s⁻¹ cm⁻² Å⁻¹.
 
 .. code-block:: python
 
-   from speclib import utils
+   from speclib import Spectrum
+   from speclib.utils import download_newera_hsr_subset
 
-   utils.download_newera_hsr_subset(
-       teff_range=(4000, 4000),
-       logg_range=(4.5, 4.5),
-       metallicity_range=(-0.5, 0.0),
-       alpha_range=(0.0, 0.0),
+   download_newera_hsr_subset(
+       teff_range=(2600, 2600), logg_range=(5.0, 5.0),
+       metallicity_range=(0.0, 0.0), alpha_range=(0.0, 0.0),
+       verbose=True,
    )
+   hsr = Spectrum.from_grid(2600, 5.0, metallicity=0.0, model_grid="newera-hsr")
 
 ``download_newera_grid`` downloads a whole reduced archive and does not
 filter parameter ranges.
@@ -127,10 +131,10 @@ replaces the additional-model text list removed in release 3.5; there is no
 fallback to an older repository release. Main V3 spectra take precedence
 where the two inventories overlap.
 
-Call ``download_newera_hsr_subset`` through ``speclib.utils``.
-The full HSR collection is approximately 4.5 TB. Prefer one of the reduced flavors unless a scientific
-requirement specifically demands HSR data. This downloader filters actual
-native tuples by inclusive parameter ranges, including special models.
+The full HSR collection is approximately 4.5 TB. The subset downloader
+uses inclusive ranges and includes special models. With ``verbose=True``
+it reports failed transfers and continues to the next file. Load the
+intended models before going offline to confirm that each is present.
 
 HSR and reduced availability are distinct. The main Gaia/JWST/LowRes archives
 share an alpha-zero model set; their archive loaders do not automatically
@@ -163,4 +167,4 @@ a subset even within its stated metallicity range. Check the inventory for
 available combinations.
 
 For publication, cite Hauschildt et al. (2025) and the FDR data release, in
-addition to :doc:`../citation` for ``speclib``.
+addition to :doc:`../citation` for Speclib.

@@ -1,6 +1,9 @@
 Photometry and SEDs
 ===================
 
+See :doc:`../user_guide/photometry` for examples, integration conventions
+and magnitude systems.
+
 .. currentmodule:: speclib
 
 Filter

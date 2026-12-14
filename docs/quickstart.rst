@@ -1,54 +1,37 @@
 Quickstart
 ==========
 
-Broaden a synthetic absorption line and measure a J-band flux density.
-This example runs without downloading model data. The
-:doc:`notebook <tutorials/quickstart>` adds plots and is
-:download:`available to download <tutorials/quickstart.ipynb>`.
-
-Create a spectrum
------------------
-
-Here we use a simple spectrum with a flat continuum and a Gaussian line to
-illustrate the workflow. Wavelength and flux are Astropy quantities.
+Load a stellar spectrum and locate the minimum of Hα at a resolving power of
+2000. This example uses a PHOENIX-ACES dwarf with :math:`T_\mathrm{eff}=5800` K,
+:math:`\log g=4.5` (cgs) and solar [Fe/H]. The first call downloads two FITS
+files over FTP (about 19 MB), one for the wavelength scale and one for the surface flux.
 
 .. code-block:: python
 
    import astropy.units as u
-   import numpy as np
-   from speclib import Filter, Spectrum, apply_filter
+   from speclib import Spectrum
 
-   wavelength = np.linspace(10_000, 15_000, 10_001) * u.AA
-   line = 0.25 * np.exp(-0.5 * ((wavelength.value - 11_500) / 2.0) ** 2)
-   flux_unit = u.erg / (u.s * u.cm**2 * u.AA)
-   spectrum = Spectrum(spectral_axis=wavelength, flux=(1 - line) * flux_unit)
+   star = Spectrum.from_grid(
+       5800, 4.5, metallicity=0.0, model_grid="phoenix-aces",
+       wl_min=650 * u.nm, wl_max=665 * u.nm,
+   )
+   broadened = star.set_spectral_resolving_power(2000)
+   line = broadened.select_wavelength(655 * u.nm, 658 * u.nm)
+   i = line.flux.argmin()
+   print(line.wavelength[i].to(u.nm), line.flux[i])
 
-Broaden and resample
---------------------
+The deepest sample is near **656.46 nm** in vacuum. The flux density is
+about :math:`4.75\times10^6` erg s⁻¹ cm⁻² Å⁻¹ at the stellar surface.
+This locates the minimum on the model grid, without fitting a line profile.
 
-.. code-block:: python
+The Gaussian has a full width at half maximum of about 0.33 nm near Hα.
+Broadening the wider interval first keeps boundary effects away from the
+line. Both operations return new spectra and leave ``star`` unchanged.
 
-   broadened = spectrum.set_spectral_resolving_power(1000)
-   sampled = broadened.resample(np.linspace(10_100, 14_900, 481) * u.AA)
-
-Broadening applies Gaussian resolving power :math:`R=\lambda/\mathrm{FWHM}`
-and retains the input wavelengths. Resampling changes the samples and
-integrates flux into their implied bins. Both return new spectra.
-The line becomes shallower and wider. See :doc:`user_guide/resolution` for
-input-resolution requirements and edge effects.
-
-Calculate a band flux
----------------------
-
-.. code-block:: python
-
-   j_flux = apply_filter(spectrum, Filter("2MASS/2MASS.J"))
-   print(j_flux)
-
-The first call downloads the SVO profile and caches it locally. The resulting
-J-band mean is close to the continuum flux density. See
-:doc:`user_guide/photometry` for normalization and uncertainty limitations.
-
-To load a stellar model, choose a :doc:`model library <models/index>` and
-follow :doc:`user_guide/model_libraries`. For repeated interpolation, use
-:doc:`user_guide/spectral_grids`.
+* To try the same operations without a model download, see the
+  :doc:`quickstart notebook <tutorials/quickstart>`. It plots an absorption
+  line before and after resampling.
+* :doc:`Choose a library <models/index>` or
+  :doc:`interpolate a grid <user_guide/spectral_grids>` for a different star.
+* :doc:`Match an observation <user_guide/instrument_profiles>` or
+  :doc:`calculate synthetic photometry <user_guide/photometry>`.

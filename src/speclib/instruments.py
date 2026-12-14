@@ -44,13 +44,19 @@ class InstrumentProfile:
     valid_intervals : astropy.units.Quantity
         Shape (n, 2), ordered, nonoverlapping wavelength intervals. These are
         the default/recommended output coverage.
-    source, source_url, calibration_version, assumptions : str or tuple of str
-        Calibration provenance and scientific assumptions.
+    source : str
+        Calibration attribution.
+    source_url : str
+        Resolving-power reference.
+    calibration_version : str
+        Version or source identifier.
+    assumptions : tuple of str
+        Physical assumptions and limitations.
     quality : {"tabulated", "derived", "nominal"}
         Source classification: tabulated, derived, or nominal. Scientific
         uncertainties depend on the source.
     configuration, coverage_source_url, resolution_definition : str
-        Aperture/subarray, coverage provenance, and definition of R.
+        Optional aperture or subarray, coverage reference and definition of R.
     provenance_ref : str, optional
         Bundled manifest reference, ``filename.json#source_key``. Empty for
         profiles without a bundled record. See :attr:`provenance` for original
@@ -64,10 +70,41 @@ class InstrumentProfile:
         must cover ``extended_intervals`` and, per request, the convolution
         padding, so nothing is extrapolated.
 
+    Attributes
+    ----------
+    mode : str
+        Canonical mode identifier.
+    configuration : str
+        Observing setup.
+    wavelength : astropy.units.Quantity
+        Immutable calibration axis in µm.
+    resolving_power : numpy.ndarray
+        Dimensionless R on the calibration axis.
+    valid_intervals : astropy.units.Quantity
+        Recommended output intervals in µm.
+    extended_intervals : astropy.units.Quantity or None
+        Wider intervals in µm for explicit centers, when available.
+    quality : str
+        Classification of the resolution prescription.
+    resolution_definition : str
+        Relation between the source width and the adopted Gaussian FWHM.
+    assumptions : tuple of str
+        Limitations of the adopted configuration.
+    source : str
+        Calibration attribution.
+    source_url : str
+        Resolving-power reference.
+    coverage_source_url : str
+        Wavelength coverage reference.
+    calibration_version : str
+        Version or source identifier.
+    provenance_ref : str
+        Bundled manifest key, empty for profiles without a record.
+
     Notes
     -----
-    Arrays are copied into immutable buffers. Lookup performs no network I/O.
-    User-defined profiles use the same validation as bundled profiles.
+    Calibration and coverage arrays are immutable. Lookup is offline.
+    Custom and bundled profiles use the same validation.
     """
 
     mode: str
@@ -198,7 +235,7 @@ class InstrumentProfile:
         Manifest defaults are combined with the selected source record. Each
         access returns a fresh dictionary, so editing it cannot alter profiles
         or packaged records. An unreferenced custom profile returns ``{}``.
-        Coverage and Speclib's adopted LSF definition remain separately available
+        Coverage and the adopted line-spread definition remain separately available
         as ``coverage_source_url`` and ``resolution_definition``.
         """
         if not self.provenance_ref:
@@ -222,25 +259,42 @@ def _registry():
 
 
 def list_instrument_profiles():
-    """Return a sorted tuple of canonical mode identifiers (aliases omitted)."""
+    """List the bundled observing modes.
+
+    Returns
+    -------
+    tuple of str
+        Sorted canonical names accepted by :func:`get_profile`. Aliases
+        are omitted.
+    """
     _, registry = _registry()
     return tuple(sorted(item["mode"] for item in registry["profiles"]))
 
 
 def get_profile(mode):
-    """Resolve a case-insensitive identifier, or return an InstrumentProfile.
+    """Look up a bundled instrument configuration offline.
 
-    NIRSpec shorthand identifiers default to BOTS/S1600A1/SUB2048. Explicit
-    identifiers use ``jwst/nirspec/bots/s1600a1/<subarray>/<disperser>/<filter>``.
-    Regular SUB1024A, SUB1024B, SUB512 and SUB512S configurations are separate
-    profiles sharing the same disperser R curve; PRISM/SUB1024A is unavailable.
-    STIS defaults to the prime CCD setting with a centered point source through
-    52X2; SOSS defaults to CLEAR/SUBSTRIP256, with each order a separate profile.
-    NIRCam shorthand selects first-order Module A Grism R time series; canonical
-    identifiers use ``jwst/nircam/tsgrism/modulea/grismr/<filter>``.
-    MIRI shorthand ``jwst/miri/lrs/slitless`` selects P750L/SLITLESSPRISM;
-    the canonical identifier appends ``/slitlessprism``. IP/IPS are unsupported.
-    Unsupported configurations raise ``ValueError``.
+    Parameters
+    ----------
+    mode : str or InstrumentProfile
+        Case-insensitive name, alias or an existing profile.
+
+    Returns
+    -------
+    InstrumentProfile
+        Resolved configuration. Passing a profile returns it unchanged.
+
+    Raises
+    ------
+    ValueError
+        Unknown configuration. Use :func:`list_instrument_profiles` for
+        canonical names.
+
+    Notes
+    -----
+    NIRSpec short names select BOTS/S1600A1/SUB2048. See the
+    :doc:`instrument reference </user_guide/instrument_provenance>`
+    for other subarrays, aliases and assumptions.
     """
     if isinstance(mode, InstrumentProfile):
         return mode
