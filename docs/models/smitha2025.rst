@@ -4,7 +4,7 @@ Smitha et al. (2025) surface components
 Product and scientific scope
 ----------------------------
 
-``speclib`` supports the disk-integrated stellar surface-component spectra
+Speclib supports the disk-integrated stellar surface-component spectra
 from `Smitha et al. (2025) <https://doi.org/10.3847/2041-8213/ad9aaa>`_,
 distributed in the `Edmond data release
 <https://doi.org/10.17617/3.HS2EE6>`_. The authors simulated starspots on
@@ -75,12 +75,12 @@ the released files have coarser, variable sampling and lack a calibrated
 Gaussian line-spread function.
 
 Use the actual wavelength array when resampling or degrading a spectrum.
-Because ``speclib`` validates the input sampling before convolution,
+Because Speclib validates the input sampling before convolution,
 :meth:`~speclib.Spectrum.set_spectral_resolving_power` may reject requests
 that are under-sampled by this released grid.
 
 The release and paper do not identify the wavelength coordinate as air or
-vacuum. ``speclib`` therefore retains the released values without an
+vacuum. Speclib therefore retains the released values without an
 air/vacuum conversion and records this limitation in the spectrum metadata.
 
 The text-file header describes the data as disk-integrated flux in
@@ -88,7 +88,7 @@ The text-file header describes the data as disk-integrated flux in
 angle-integrated flux. Integrating every quiet, penumbral, and umbral spectrum
 in the three released files over wavelength reproduces
 :math:`\sigma T_\mathrm{eff}^4` for the published temperatures to within
-0.25%. ``speclib`` consequently interprets the columns as emergent surface
+0.25%. Speclib consequently interprets the columns as emergent surface
 :math:`F_\lambda` in ``erg / (s cm2 nm)`` after disk-angle integration. No
 distance, radius, solid-angle, or contrast normalization is applied. The only
 conversion is from per nm to the package convention
@@ -138,4 +138,4 @@ Citation
 For results using these spectra, cite `Smitha et al. (2025)
 <https://doi.org/10.3847/2041-8213/ad9aaa>`_ and the `Edmond v1.0 data release
 <https://doi.org/10.17617/3.HS2EE6>`_, in addition to the guidance on
-:doc:`../citation` for citing ``speclib`` itself.
+:doc:`../citation` for citing Speclib itself.

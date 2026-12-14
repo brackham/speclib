@@ -1,6 +1,6 @@
 :orphan:
 
-Using speclib
+Using Speclib
 =============
 
 Start with the :doc:`quickstart`, browse the :doc:`user_guide/index` or

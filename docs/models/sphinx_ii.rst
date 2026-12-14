@@ -79,7 +79,7 @@ units. :class:`~speclib.SED` accepts the same selection through
 Wavelength, flux, and resolution
 --------------------------------
 
-The 1,406 native wavelengths descend from 99.01537 to 0.1000553 µm. ``speclib``
+The 1,406 native wavelengths descend from 99.01537 to 0.1000553 µm. Speclib
 returns them in increasing order in Å and converts surface flux density from
 W/m²/m to erg/s/cm²/Å. The release does not identify air or vacuum wavelengths,
 so the numerical coordinate receives only a unit conversion.
@@ -98,7 +98,7 @@ Cache and citation
 
 :func:`~speclib.download_sphinx_ii_grid` prefetches the selected archive
 (26.6 MB for condensates, 93.3 MB or 211.1 MB for gray clouds at mixing
-length 1 or 0.5). Under ``<library root>/sphinx-ii/v3/``, speclib retains
+length 1 or 0.5). Under ``<library root>/sphinx-ii/v3/``, Speclib retains
 the checksum-verified 7z and a random-access cache of its spectra.
 Downloads display progress, allow up to 180 seconds of read inactivity,
 and retry up to twice after a failed transfer or checksum mismatch.

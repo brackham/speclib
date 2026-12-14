@@ -55,7 +55,7 @@ cancels. The filter retains its native response. The published effective width
 ``detector_type`` describes SVO's classification. ``response_convention``
 describes the tabulation used in the integral. For example, 2MASS J/H/Ks
 tabulate the IPAC relative spectral response with wavelength weighting
-already included. ``speclib`` verifies the identity of these curves before using
+already included. Speclib verifies the identity of these curves before using
 them directly. See the `2MASS calibration supplement
 <https://www.ipac.caltech.edu/2mass/releases/allsky/doc/sec6_4a.html>`_ and
 `synphot photometric definitions <https://synphot.readthedocs.io/en/stable/synphot/formulae.html>`_.
@@ -63,7 +63,7 @@ them directly. See the `2MASS calibration supplement
 Supply one sampled spectrum in energy flux density per wavelength or frequency.
 Per-wavelength inputs retain their unit. Per-frequency samples are converted
 at their own wavelengths to :math:`\mathrm{erg\,s^{-1}\,cm^{-2}\,Å^{-1}}`.
-``speclib`` linearly interpolates those densities and the transmission between
+Speclib linearly interpolates those densities and the transmission between
 their respective samples, and integrates their product on the union of the
 two grids. Resampled spectra supply values at bin centers. Use the original
 sampled spectrum for unresolved features or wide bins. Explicit
@@ -72,7 +72,7 @@ sampled spectrum for unresolved features or wide bins. Explicit
 The source must cover all intervals with positive response weight, including
 wings outside SVO's nominal limits. Masked or nonfinite flux samples and
 explicit detector gaps invalidate the adjacent interpolation intervals.
-``speclib`` tolerates only roundoff (64 double-precision epsilons in fractional
+Speclib tolerates only roundoff (64 double-precision epsilons in fractional
 integrated weight), uses the full-band denominator, and raises on incomplete
 coverage. Spacing alone does not identify gaps. Provide an explicit mask or
 ``valid_intervals`` for missing data. Spectrum uncertainties are not propagated.
@@ -83,7 +83,7 @@ nonfinite, masked or all-zero profiles and unknown detector conventions
 raise errors. The integral stops at the tabulated endpoints, including when
 they have nonzero transmission. SVO wavelength units are converted to Å.
 Check the source references for matching air/vacuum conventions when precision
-requires it. ``speclib`` does not transform between those frames.
+requires it. Speclib does not transform between those frames.
 
 Converting a magnitude to flux density
 ---------------------------------------
@@ -181,7 +181,7 @@ the J snapshot in a separate cache.
    finally:
        set_library_root(original)
 
-Archive each calibration used, plus the ``speclib`` version. The JSON includes
+Archive each calibration used, plus the Speclib version. The JSON includes
 the native response and metadata, service URL, retrieval time, Astroquery
 version and a SHA-256 of the scientific payload. To adopt the current SVO
 record use ``Filter(j.filter_id, refresh=True)``. This replaces that

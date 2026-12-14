@@ -5,7 +5,7 @@ Family and version
 ------------------
 
 NewEra is one PHOENIX/1D family with several derived spectral products.
-``speclib`` targets the NewEra V3 spectra in **FDR release 3.5**,
+Speclib targets the NewEra V3 spectra in **FDR release 3.5**,
 `record 18108 <https://doi.org/10.25592/uhhfdm.18108>`_. V3 denotes the
 model/spectral-product version; 3.5 denotes the repository release. The model
 grid is described by `Hauschildt et al. (2025)
@@ -17,7 +17,7 @@ The published overall coverage is 2300--12000 K, log g = 0.0--6.0, and
 [M/H] = -4.0--+0.5. The paper describes a nominal temperature spacing of
 100 K below 8000 K and 200 K above. The released V3 inventory instead has a
 regular backbone of **2300--7000 K by 100 K, then 7200--12000 K by 200 K**;
-``speclib`` uses this released sequence for interpolation/grid construction.
+Speclib uses this released sequence for interpolation/grid construction.
 Log g spacing is 0.5 dex and metallicity spacing is 0.5 dex. For
 -2.0 <= [M/H] <= 0.0, a subset has [alpha/Fe] from -0.2 to +1.2 in 0.2 dex
 steps. The scientific grid is explicitly incomplete because some static
@@ -167,4 +167,4 @@ a subset even within its stated metallicity range. Check the inventory for
 available combinations.
 
 For publication, cite Hauschildt et al. (2025) and the FDR data release, in
-addition to :doc:`../citation` for ``speclib``.
+addition to :doc:`../citation` for Speclib.

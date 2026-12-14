@@ -20,7 +20,7 @@ from _instrument_tables import write_tables
 
 write_tables(Path(__file__).resolve().parent)
 
-project = "speclib"
+project = "Speclib"
 copyright = "2021–2026, Benjamin V. Rackham"
 author = "Benjamin V. Rackham"
 release = speclib.__version__
@@ -64,7 +64,7 @@ nb_execution_raise_on_error = True
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = "furo"
-html_title = f"speclib {release}"
+html_title = f"Speclib {release}"
 html_theme_options = {
     "top_of_page_buttons": ["view"],
     "source_repository": "https://github.com/brackham/speclib/",

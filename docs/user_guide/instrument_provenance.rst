@@ -57,7 +57,7 @@ IFU/MOS/200 mas fixed-slit apertures. Adopting it as Gaussian FWHM for
 S1600A1 is a modeling approximation. All subarrays share the same disperser
 curve, without an illumination or extraction correction.
 
-``speclib`` copies every original wavelength/R pair without fitting or
+Speclib copies every original wavelength/R pair without fitting or
 recomputing R. The snapshot was retrieved on 2026-10-17; source checksums
 identify it precisely. G235H/G395H retain 2016 FITS creation timestamps
 and include updates from 2024 in their history. No formal
@@ -143,7 +143,7 @@ peak near 0.82 and 2.46 µm, and excess noise toward both ends. STScI quotes
 about 0.5 pixel wavelength accuracy, better below 1 µm. The adopted constant
 dispersion approximates the wavelength-dependent dispersion and is least
 reliable at the band edges; the two-pixel resolution element is itself a
-nominal convention (individual LED widths span 1.8–2.6 pixels). ``speclib`` does not
+nominal convention (individual LED widths span 1.8–2.6 pixels). Speclib does not
 validate edge flux or wavelength calibration, or remove contamination.
 Order 2 is restricted to wavelengths below 1 µm following `STScI calibration
 advice <https://jwst-docs.stsci.edu/jwst-calibration-status/niriss-calibration-status/niriss-soss-calibration-status>`_

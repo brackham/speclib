@@ -34,11 +34,11 @@ The library spans the following coordinates.
 * C/O = 0.3, 0.5, 0.7, or 0.9.
 
 The archive contains a subset of these parameter combinations. For each C/O
-slice, ``speclib`` reads the available axes from the extracted filenames.
+slice, Speclib reads the available axes from the extracted filenames.
 Spectrum filenames follow
 ``Teff_<teff>_logg_<logg>_logZ_<logZ>_CtoO_<C/O>.txt``; their numeric
 formatting is significant when indexing an exact model.
-``speclib`` indexes exact parameter quadruples at runtime. A
+Speclib indexes exact parameter quadruples at runtime. A
 :class:`~speclib.SpectralGrid` fixes one C/O value and interpolates only Teff,
 log g, and native [M/H]. It raises ``ValueError`` if a requested trilinear
 interpolation lacks any required corner. Nearest retrieval chooses an actual
@@ -71,4 +71,4 @@ Different required corner spectra must also share exactly the same wavelength
 axis.
 
 For publication, the Zenodo record asks users to cite both the data DOI and
-Iyer et al. (2023), in addition to :doc:`../citation` for ``speclib``.
+Iyer et al. (2023), in addition to :doc:`../citation` for Speclib.

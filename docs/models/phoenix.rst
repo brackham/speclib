@@ -16,11 +16,11 @@ native resolution is :math:`R=500{,}000` in the optical and near-infrared,
 
 The high-resolution FITS flux arrays contain stellar surface
 :math:`F_\lambda` in ``erg / (s cm2 cm)`` and share a separately downloaded
-wavelength array. ``speclib`` converts them to
+wavelength array. Speclib converts them to
 ``erg / (s cm2 Å)`` and Å. It does not apply radius/distance
 dilution.
 
-Parameter axes exposed by speclib
+Parameter axes exposed by Speclib
 ---------------------------------
 
 The selector uses the following axes.
@@ -60,10 +60,10 @@ uses ``-0.0`` in upstream filenames.
 Scientific cautions
 -------------------
 
-Interpolation in ``speclib`` is linear in flux across Teff, log g, and [Fe/H];
+Interpolation in Speclib is linear in flux across Teff, log g, and [Fe/H];
 it is distinct from any upstream spectra that the PHOENIX authors themselves
 interpolated during grid production. Missing corner files can prevent a
-``speclib`` interpolation. Choose broadening much wider than the intrinsic
+Speclib interpolation. Choose broadening much wider than the intrinsic
 source lines: the resolution methods assume negligible input widths and
 apply no deconvolution.
 

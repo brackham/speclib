@@ -1666,7 +1666,7 @@ class Spectrum(SpecutilsSpectrum):
         """Explicit wavelength coverage as a detached Quantity, or ``None``.
 
         Stored in ``meta['valid_intervals']``. Gaps are never inferred from
-        wavelength spacing. The ``speclib`` methods preserve these limits, but
+        wavelength spacing. The Speclib methods preserve these limits, but
         arbitrary inherited specutils operations are not coverage-aware.
         """
         intervals = intervals_from_meta(self.meta)
@@ -1737,7 +1737,7 @@ class Spectrum(SpecutilsSpectrum):
         metallicity : float, optional
             Native metallicity coordinate (default 0): [Fe/H] for PHOENIX-ACES,
             [M/H] for NewEra, SPHINX, and MPS-ATLAS. SPHINX filenames label
-            [M/H] as ``logZ``. ``speclib`` does not convert between [Fe/H] and [M/H].
+            [M/H] as ``logZ``. Speclib does not convert between [Fe/H] and [M/H].
 
         feh, mh : float, optional
             Explicit native aliases: ``feh`` for PHOENIX-ACES, ``mh`` for [M/H]

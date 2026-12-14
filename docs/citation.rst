@@ -1,7 +1,7 @@
 Citation
 ========
 
-If ``speclib`` contributes to published work, cite both:
+If Speclib contributes to published work, cite both:
 
 #. the Zenodo record for the version used and
 #. Rackham & de Wit (2024), *Toward Robust Corrections for Stellar
@@ -10,7 +10,7 @@ If ``speclib`` contributes to published work, cite both:
    <https://doi.org/10.3847/1538-3881/ad5833>`_.
 
 The `concept DOI <https://doi.org/10.5281/zenodo.7868049>`_ in
-``CITATION.cff`` identifies speclib across releases. Open the archive's
+``CITATION.cff`` identifies Speclib across releases. Open the archive's
 version list and select the tag matching ``speclib.__version__``. For example,
 `v0.1.0b16 <https://doi.org/10.5281/zenodo.24949647>`_ has version DOI
 ``10.5281/zenodo.24949647``.
@@ -52,7 +52,7 @@ See :doc:`models/index` for each selector's product and
 Data licenses and attribution
 -----------------------------
 
-The MIT license covers speclib's software. Models are downloaded into the
+The MIT license covers Speclib's software. Models are downloaded into the
 library cache from the archives cited above. The SPHINX I and II records and
 both NewEra records specify CC BY 4.0. The three Edmond records for MPS-ATLAS,
 Smitha and Kostogryz specify CC0 1.0. Cite the authors and version of each
