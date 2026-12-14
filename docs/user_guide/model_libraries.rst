@@ -31,7 +31,7 @@ Choosing model parameters
 -------------------------
 
 ``metallicity`` uses the library's native scale in dex. Equal values can imply
-different compositions across libraries. ``speclib`` does
+different compositions across libraries. Speclib does
 not convert between [Fe/H] and [M/H].
 
 .. list-table::

@@ -4,7 +4,7 @@ MPS-ATLAS
 Product and scope
 -----------------
 
-``speclib`` supports the disk-integrated spectra in release v3 of the
+Speclib supports the disk-integrated spectra in release v3 of the
 `MPS-ATLAS Library of Stellar Model Atmospheres and Spectra
 <https://doi.org/10.17617/3.NJ56TR>`_. The library is described by
 `Kostogryz et al. (2023) <https://doi.org/10.3847/2515-5172/acc180>`_ and was
@@ -87,7 +87,7 @@ Units and physical conversion
 
 Source files tabulate wavelength in nm and disk-integrated
 :math:`F_\nu` in ``erg s-1 cm-2 Hz-1`` using the release's irradiance
-convention at 1 AU for a solar-radius source. ``speclib`` first applies the
+convention at 1 AU for a solar-radius source. Speclib first applies the
 documented geometric factor :math:`(\mathrm{AU}/R_\odot)^2`, then uses
 Astropy's spectral-density equivalency to convert to surface
 :math:`F_\lambda`. Returned spectra have ascending wavelengths in Å and flux

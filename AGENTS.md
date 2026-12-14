@@ -40,6 +40,9 @@
 
 ## Documentation
 
+- Write **Speclib** in prose, headings, titles, figure captions, and explanatory text, wherever the name appears in a sentence.
+- Use `speclib` for Python imports, module names, code examples, paths, URLs, and other technical identifiers. Use `astrospeclib` for the PyPI distribution and its installation commands.
+- Preserve historical citation metadata and the GitHub release title format `speclib v<version>`.
 - Update relevant documentation whenever public functionality or behavior changes.
 - Follow the established style, terminology, and organization of the existing documentation.
 - Keep API references, user guides, tutorials, and examples consistent with the implementation.
@@ -111,7 +114,7 @@ All pull requests must follow `.github/pull_request_template.md`, which is the a
 - Increment the prerelease identifier when preparing a new prerelease.
 - Ensure the changelog accurately summarizes changes included in the release.
 - Follow the maintainer checklist in `CONTRIBUTING.md` for release preparation and external setup.
-- Use `astrospeclib` for distribution metadata, installation and version lookup. Retain `speclib` for the Python namespace, software identity, repository, documentation, citations, caches and environment variables.
+- Use `astrospeclib` for distribution metadata, installation and version lookup. Retain `speclib` in the Python namespace, repository and documentation URLs, cache paths and existing citation metadata. Preserve `SPECLIB_*` environment variable names.
 - Require explicit publication authorization before pushing an annotated `v<version>` tag. The tag must match the bare Python version on a reviewed commit on main. Its annotation supplies the concise release summary.
 - The release workflow verifies the wheel and sdist, then publishes the same files to TestPyPI and PyPI using environment-scoped Trusted Publishing. Attach both to the GitHub release titled `speclib v<version>`, with installation instructions and a tagged changelog link. Mark betas and RCs as prereleases.
 - Confirm the version-specific Read the Docs build and Zenodo archival under the existing concept DOI; record the exact release DOI for citation.

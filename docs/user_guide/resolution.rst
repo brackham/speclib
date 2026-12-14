@@ -95,7 +95,7 @@ sampled reference. Integrating those sampled outputs into detector bins gave
 errors up to 0.37% against exact Gaussian bin integrals. At high dispersion,
 check convergence of the detector-bin flux as well as the native line profile.
 
-If the calculation exceeds resource limits, ``speclib`` tries 40 and then 20 cells
+If the calculation exceeds resource limits, Speclib tries 40 and then 20 cells
 per FWHM. A warning gives the selected density. For precision fitting, a
 narrower wavelength window with real source coverage on both sides can allow
 the finer grid. Plans exceeding the limits at every density raise

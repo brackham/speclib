@@ -1,5 +1,5 @@
 """
-speclib: Tools for working with stellar spectral libraries.
+Speclib: Tools for working with stellar spectral libraries.
 """
 
 from importlib.metadata import version, PackageNotFoundError

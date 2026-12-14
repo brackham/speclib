@@ -1,7 +1,7 @@
-speclib
+Speclib
 ========
 
-``speclib`` loads and interpolates stellar model spectra, matches spectral
+Speclib loads and interpolates stellar model spectra, matches spectral
 resolution, resamples and bins spectra, and calculates synthetic photometry.
 Wavelengths, fluxes, and specific intensities carry Astropy units.
 

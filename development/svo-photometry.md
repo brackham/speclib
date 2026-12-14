@@ -5,7 +5,7 @@
 On 2026-12-07, Astroquery 0.4.12 returned matching FilterID, PhotCalID,
 MagSys and zero point for 2MASS J with both selectors supplied and with
 PhotCalID alone. Its `get_zeropoint` returns only four calibration fields.
-SpecLib uses the encompassing `get_filter_metadata` result to retain identity,
+Speclib uses the encompassing `get_filter_metadata` result to retain identity,
 references and units, and `get_transmission_data` for the curve. No additional
 client or upstream patch was needed. Discovery returned 3 filters for 2MASS
 without an instrument and 58 for JWST/NIRCam. The records queried exposed
@@ -15,7 +15,7 @@ Retrieval time and the payload digest identify the snapshot. [SVO service](https
 The service returned detector code 0 for Johnson V and WISE W1, and 1 for
 Gaia DR3 G, SDSS g, JWST F200W and 2MASS J. Gaia's EDR3 passband applies to
 photon flux. The revised DR2 G record instead describes an already
-wavelength-weighted response and includes negative tail samples. SpecLib
+wavelength-weighted response and includes negative tail samples. Speclib
 rejects that tabulation. [Gaia EDR3 photometric validation](https://doi.org/10.1051/0004-6361/202039587) · [Johnson V](https://svo2.cab.inta-csic.es/theory/fps/index.php?id=Generic/Johnson.V) · [WISE response definitions](https://wise2.ipac.caltech.edu/docs/release/prelim/expsup/sec4_3g.html#WISEZMA)
 
 The IPAC J/H/Ks relative spectral responses already include wavelength
@@ -41,7 +41,7 @@ wavelengths across each profile plus the native response knots. Synphot
 `Observation.effstim(FLAM)` used the same dense grid and photon throughput.
 For an energy or preweighted profile, its equivalent photon throughput was
 `T / wavelength` evaluated on that grid. The following are fractional
-differences, SpecLib divided by synphot minus one. [Synphot definitions](https://synphot.readthedocs.io/en/stable/synphot/formulae.html)
+differences, Speclib divided by synphot minus one. [Synphot definitions](https://synphot.readthedocs.io/en/stable/synphot/formulae.html)
 
 | SVO profile | Fractional difference |
 | --- | ---: |
