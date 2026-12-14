@@ -1,8 +1,18 @@
 Download and cache utilities
 ============================
 
-Package-level download helpers
-------------------------------
+For download sizes and offline use, see :doc:`../models/index` and
+:doc:`../user_guide/model_libraries`.
+
+Cache location
+--------------
+
+.. autofunction:: speclib.utils.get_library_root
+
+.. autofunction:: speclib.utils.set_library_root
+
+Downloading models
+------------------
 
 .. currentmodule:: speclib
 
@@ -24,22 +34,28 @@ Package-level download helpers
 
 .. autofunction:: download_file
 
-Cache location
---------------
-
-Set or inspect the model-data cache through ``speclib.utils``.
+Wavelength conversion
+---------------------
 
 .. currentmodule:: speclib.utils
 
-.. autofunction:: get_library_root
+.. autofunction:: vac2air
 
-.. autofunction:: set_library_root
+.. autofunction:: air2vac
 
-Native model selection and filtering
-------------------------------------
+Native data and inventories
+---------------------------
 
-These helpers use ``metallicity`` or ``metallicity_range`` to select native
-[M/H] directly, without an abundance conversion.
+Use the high-level :meth:`speclib.Spectrum.from_grid` for common units
+and increasing wavelengths. The following utilities expose individual
+products and their native coordinates.
+
+NewEra
+~~~~~~
+
+.. autofunction:: get_newera_record_id
+
+.. autofunction:: load_newera_model_list
 
 .. autofunction:: download_newera_hsr_subset
 
@@ -49,13 +65,38 @@ These helpers use ``metallicity`` or ``metallicity_range`` to select native
 
 .. autofunction:: load_newera_flux_array
 
+SPHINX I and MPS-ATLAS
+~~~~~~~~~~~~~~~~~~~~~~~
+
+.. autofunction:: load_sphinx_model_list
+
 .. autofunction:: load_sphinx_spectrum
+
+.. autofunction:: load_mps_atlas_model_list
 
 .. autofunction:: load_mps_atlas_spectrum
 
-Wavelength conversion
----------------------
+Surface components and intensities
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. autofunction:: vac2air
+.. autofunction:: load_smitha2025_spectrum
 
-.. autofunction:: air2vac
+.. autofunction:: available_kostogryz2026_models
+
+.. autofunction:: load_kostogryz2026_intensities
+
+Compatibility utilities
+-----------------------
+
+These lower-level helpers remain available in 0.1.x. For stellar model
+selection and bounds checking, use :class:`speclib.SpectralGrid`.
+
+.. autofunction:: load_flux_array
+
+.. autofunction:: find_bounds
+
+.. autofunction:: nearest
+
+.. autofunction:: interpolate
+
+.. autofunction:: trilinear_interpolate

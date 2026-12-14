@@ -1,7 +1,9 @@
-Spectra
-=======
+Selecting, resampling and binning spectra
+=========================================
 
-Create a spectrum from wavelength and flux-density quantities:
+To work with your own data, supply a wavelength array and a spectral flux
+density with Astropy units. Here a shallow absorption line lies on a
+nonuniform grid.
 
 .. code-block:: python
 
@@ -9,54 +11,65 @@ Create a spectrum from wavelength and flux-density quantities:
    import numpy as np
    from speclib import Spectrum
 
-   wavelength = np.linspace(5000, 5100, 1001) * u.AA
-   flux = np.ones(wavelength.size) * u.erg / (u.s * u.cm**2 * u.AA)
-   spectrum = Spectrum(spectral_axis=wavelength, flux=flux)
-   sampled = spectrum.resample(np.linspace(5010, 5090, 81) * u.AA)
+   wave = np.geomspace(500, 510, 1001) * u.nm
+   profile = 1 - 0.3 * np.exp(-0.5 * ((wave.to_value(u.nm) - 505) / 0.12)**2)
+   flux = profile * 1e-13 * u.erg / (u.s * u.cm**2 * u.AA)
+   spectrum = Spectrum(spectral_axis=wave, flux=flux)
+   region = spectrum.select_wavelength(503 * u.nm, 507 * u.nm)
 
-:class:`~speclib.Spectrum` extends :class:`specutils.Spectrum`.
-``spectrum.wavelength`` and ``spectrum.flux`` retain their units.
-``speclib`` processing methods operate on one-dimensional spectra.
-For multidimensional containers, the spectral dimension defaults to last;
-see the :class:`~speclib.Spectrum` constructor for overrides.
+:meth:`~speclib.Spectrum.select_wavelength` includes samples at both limits
+and slices masks, uncertainties and detector coverage with them. All the
+operations below return new objects. They work on one-dimensional densities
+per unit wavelength and reject user masks and uncertainties.
 
-Loading models
---------------
+Choosing the sampling
+---------------------
 
-:meth:`~speclib.Spectrum.from_grid` returns ascending wavelengths in Å and
-flux density in ``erg / (s cm2 Å)``. Unit conversion preserves the source's
-air/vacuum convention. Model surface fluxes are not scaled by stellar radius
-or distance. See :doc:`model_libraries` for loading examples and
-:doc:`../models/index` for each product's conventions.
+Resample the selected ``region`` two ways and locate the line minimum on
+the coarser grid.
 
-``wl_min`` and ``wl_max`` crop during loading, including both endpoints. ``wavelength=`` then resamples the cropped spectrum.
+.. code-block:: python
 
-Common operations
------------------
+   regular = region.regularize(0.02 * u.nm)
+   centers = np.linspace(503.5, 506.5, 61) * u.nm
+   sampled = region.resample(centers)
+   print(sampled.wavelength[sampled.flux.argmin()])
 
-These methods return new objects:
+Use :meth:`~speclib.Spectrum.regularize` for an approximately chosen spacing.
+It preserves input order and defaults to the smallest input interval.
+On an unrestricted axis it includes both endpoints with
+:math:`\lfloor\mathrm{span}/\mathrm{spacing}\rfloor` samples.
+With explicit coverage it fits whole bins inside the sampled range.
 
-* :meth:`~speclib.Spectrum.resample` integrates flux into bins inferred from
-  new wavelength centers. By default each bin must lie within the source samples.
-  A center at a source endpoint averages its available half-bin. With
-  ``taper=True``, flux beyond the sampled range contributes zero to the
-  full-bin mean. Explicit detector coverage always takes precedence.
-* :meth:`~speclib.Spectrum.regularize` resamples onto a linear wavelength
-  axis in input order. The default target spacing is the smallest input
-  interval. On an unrestricted axis the method includes both endpoints
-  and takes the integer part of span/target spacing as its point count.
-  With explicit coverage it fits whole bins inside the sampled interval.
-* :meth:`~speclib.Spectrum.bin` returns a :class:`~speclib.BinnedSpectrum`
-  with explicit centers, widths, limits, and mean flux densities.
-* :doc:`Resolution methods <resolution>` broaden spectra on the input axis.
-* :meth:`~speclib.Spectrum.select_wavelength` crops a spectrum and any
-  declared detector coverage.
+Use :meth:`~speclib.Spectrum.resample` for exact centers, here 0.05 nm
+apart. Each value is a mean over a bin bounded by adjacent midpoints.
+The outer edges extend half a step beyond the end centers. On an
+unrestricted axis a center at a source endpoint uses the available
+half-bin. Other bins must fit inside the samples unless ``taper=True``
+sets the exterior flux to zero in the full-bin mean.
 
-Cropping slices the mask and uncertainty together with the samples.
-Resampling, binning and broadening reject user masks and uncertainties.
-Each explicit bin needs two source samples.
+Measuring explicit bands
+-------------------------
 
-Resampling, cropping, and broadening preserve the ``speclib`` class.
-Inherited operations follow specutils behavior; arithmetic can return a
-``specutils.Spectrum`` without the additional convenience methods.
-For spectra with detector gaps, see :doc:`instrument_profiles`.
+Compare the line core to two continuum bands using their full widths.
+
+.. code-block:: python
+
+   bands = region.bin([504, 505, 506] * u.nm, [0.4, 0.2, 0.4] * u.nm)
+   continuum = bands.flux[[0, 2]].mean()
+   print(1 - bands.flux[1] / continuum)
+
+The fractional depth is about 27% for the 0.2 nm central bin.
+:meth:`~speclib.Spectrum.bin` uses the trapezoidal mean from the first
+to the last sample inside each bin, without interpolating to the edges.
+Each bin needs at least two samples. Use well-sampled data and keep the
+bins inside the spectrum. The :class:`~speclib.BinnedSpectrum` records
+the requested limits as ``lower`` and ``upper``.
+
+Explicit :doc:`detector coverage <instrument_profiles>` always restricts
+the full bin, even with tapering. To change the line width before changing
+the sampling, see :doc:`resolution`.
+
+:class:`~speclib.Spectrum` extends ``specutils.Spectrum``. Inherited
+operations such as arithmetic may return a base ``specutils.Spectrum``
+without the additional methods or coverage checks.

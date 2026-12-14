@@ -1,25 +1,39 @@
 API reference
 =============
 
-Classes, methods, and functions, generated from their docstrings.
-For examples, start with the :doc:`../user_guide/index` or
-:doc:`../tutorials/index`.
+Import these classes and functions directly from ``speclib``. The
+:doc:`user guide <../user_guide/index>` shows how to combine them.
 
-The package exports the spectrum and grid classes from ``speclib.core``,
-photometry from ``speclib.photometry``, and profiles from
-``speclib.instruments``. Both import paths are supported. Download helpers
-are available at package level and through ``speclib.utils``. The utilities
-reference lists the supported cache and native-data entry points. Other
-existing utility exports remain available for compatibility in 0.1.x.
-Underscore-prefixed modules, archive internals and the grid's SciPy
-interpolator are implementation details.
+.. currentmodule:: speclib
+
+* :doc:`spectra` — :class:`Spectrum`, :class:`BinnedSpectrum`
+* :doc:`spectral_grids` — :class:`SpectralGrid`, :class:`BinnedSpectralGrid`
+* :doc:`instruments` — :func:`list_instrument_profiles`, :func:`get_profile`,
+  :class:`InstrumentProfile`
+* :doc:`specific_intensities` — :class:`SpecificIntensitySpectrum`,
+  :class:`SpecificIntensityGrid`, :class:`BinnedSpecificIntensitySpectrum`
+* :doc:`photometry` — :class:`Filter`, :func:`apply_filter`,
+  :func:`mag_to_flux`, :class:`SED`, :class:`SEDGrid`
+* :doc:`utilities` — model downloads, native data, cache location and
+  wavelength conversions
+
+Signatures use ``<unspecified>`` for parameters that accept alternative
+keywords. For example, :meth:`Spectrum.from_grid` defaults to solar
+metallicity when all forms are omitted. Grid retrieval requires an
+explicit coordinate.
+
+The same objects are available from ``speclib.core`` (spectra and grids),
+``speclib.photometry`` and ``speclib.instruments``. Import cache settings,
+native loaders and wavelength conversions from ``speclib.utils``.
+The package-level download functions are also available there.
 
 .. toctree::
+   :hidden:
    :maxdepth: 1
 
    spectra
-   specific_intensities
    spectral_grids
+   instruments
+   specific_intensities
    photometry
    utilities
-   instruments

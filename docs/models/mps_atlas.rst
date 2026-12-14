@@ -98,15 +98,9 @@ Download and cache behavior
 
 Edmond distributes one archive per set.
 The first request for a set therefore downloads about 9.5 GB. Check available
-space and choose the library root before loading:
-
-.. code-block:: python
-
-   from speclib import download_mps_atlas_grid
-   from speclib.utils import set_library_root
-
-   set_library_root("/data/stellar-models")
-   download_mps_atlas_grid("set2")
+space and choose the :ref:`library-cache` before loading. To prepare
+Set 2 in advance, call :func:`~speclib.download_mps_atlas_grid` with
+``"set2"``.
 
 Archives are checked against v3 sizes and published MD5 hashes, and cached as
 ``<library root>/mps-atlas/set1/set1.zip`` or ``set2/set2.zip``. Requested
@@ -124,12 +118,6 @@ High-level loading triggers the same acquisition automatically:
 
    from speclib import Spectrum, SpectralGrid
 
-   default_set1 = Spectrum.from_grid(
-       5800, 4.5, metallicity=0.0, model_grid="mps-atlas"
-   )
-   explicit_set1 = Spectrum.from_grid(
-       5800, 4.5, metallicity=0.0, model_grid="mps-atlas-set1"
-   )
    set2 = Spectrum.from_grid(
        5800, 4.5, metallicity=0.0, model_grid="mps-atlas-set2"
    )
@@ -141,21 +129,12 @@ High-level loading triggers the same acquisition automatically:
        model_grid="mps-atlas-set2",
    )
 
-An exact request returns its archive member. With ``interpolate=False``, an
-off-grid request selects the nearest actual combination in the selected set,
-with distances scaled by the typical step of each axis. With
-``interpolate=True``, interpolation is trilinear in Teff, log g, and [M/H]
-only. All required corners must exist in that same set and share an identical
-wavelength axis; otherwise loading raises ``ValueError``. Requests beyond the
-selected archive's parameter range also raise ``ValueError``.
+   interpolated = grid.get_spectrum(5750, 4.45, metallicity=0.025)
 
-Center-to-limb data
--------------------
+All interpolation corners must exist in the selected set and share a
+wavelength axis. Missing corners and direct requests outside the set's
+parameter range raise ``ValueError``. See :doc:`../user_guide/interpolation`
+for nearest selection and grid bounds.
 
-The archives also contain ``mpsa_intensity_spectra.dat`` at 24 disk positions
-from :math:`\mu=1.0` to 0.01. These intensities are not loaded or integrated
-by the current API.
-
-For publication, cite Kostogryz et al. (2023), the Edmond data release,
-Witzke et al. (2021), and Kostogryz et al. (2022), in addition to
-:doc:`../citation` for ``speclib``.
+Cite Kostogryz et al. (2023), the Edmond data release, Witzke et al. (2021)
+and Kostogryz et al. (2022) as listed in :doc:`../citation`.

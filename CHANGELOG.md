@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The quickstart now measures Hα in a PHOENIX-ACES spectrum. Updated guides,
+  notebooks and API references cover stellar grids, instrument matching and
+  synthetic photometry. The SPHINX I reference now describes the coarser
+  wavelength sampling from 20 to 99 µm. (#92)
 - Install the distribution as `astrospeclib` and continue to use
   `import speclib`. When migrating from a GitHub beta, use a fresh
   environment or uninstall the old `speclib` distribution first. (#123)

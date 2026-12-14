@@ -1572,25 +1572,55 @@ def _binned_metadata(spectrum, center, width):
 
 
 class Spectrum(SpecutilsSpectrum):
-    """
-    A subclass of `~specutils.Spectrum` with extended functionality for
-    working with stellar model spectra.
+    """A stellar spectrum with units, based on ``specutils.Spectrum``.
 
-    This class adds capabilities to:
-    - Load and interpolate spectra from various model grids
-    - Resample spectra using `synphot` to conserve flux
-    - Convolve spectra to lower resolution
-    - Bin spectra into custom wavelength intervals
+    Create one from arrays or load a model with :meth:`from_grid` or
+    :meth:`from_smitha2025`. For example, construct a small spectrum
+    from three measured flux densities.
+
+    >>> import astropy.units as u
+    >>> from speclib import Spectrum
+    >>> spec = Spectrum(spectral_axis=[500, 501, 502] * u.nm,
+    ...                 flux=[1.0, 0.9, 1.0] * u.erg / (u.s * u.cm**2 * u.AA))
 
     Parameters
     ----------
+    spectral_axis : astropy.units.Quantity
+        Monotonic spectral coordinates. Use wavelengths for spectral processing.
+    flux : astropy.units.Quantity
+        Flux density at each sample. Resampling, binning and convolution
+        assume a one-dimensional density per unit wavelength.
+    meta : dict, optional
+        Source and observation metadata. To declare coverage, supply
+        ``valid_intervals`` as an ordered, disjoint (n, 2) wavelength quantity.
     **kwargs : dict
-        Arguments passed to the base `~specutils.Spectrum` initializer.
-        For multidimensional flux, an explicit spectral axis defaults to the
-        last flux dimension. FITS WCS inputs move the spectral dimension last
-        by default, preserving the existing speclib convention. Override with
-        ``spectral_axis_index`` or ``move_spectral_axis`` as needed.
+        Other ``specutils.Spectrum`` options. With an explicit axis the spectral
+        dimension defaults to last. FITS WCS inputs move it last by default.
+        Use ``spectral_axis_index`` or ``move_spectral_axis`` to override.
 
+    Attributes
+    ----------
+    spectral_axis : astropy.units.Quantity
+        Spectral coordinates in the supplied units.
+    wavelength : astropy.units.Quantity
+        Spectral axis expressed as wavelengths.
+    flux : astropy.units.Quantity
+        Sampled densities with units.
+    meta : dict
+        Metadata including source parameters for library spectra and
+        ``instrument_profile`` for matched spectra.
+    model_grid : str
+        Library selector when source metadata identify a library.
+    grid_points : dict
+        Library axes on :meth:`from_grid` results.
+    grid_teffs : numpy.ndarray
+        Library temperatures in kelvin.
+    grid_loggs : numpy.ndarray
+        Library log g values in cgs.
+    grid_metallicities : numpy.ndarray
+        Library metallicities in dex.
+    model_set : str
+        Selected set on MPS-ATLAS models returned by :meth:`from_grid`.
     """
 
     def __init__(self, **kwargs):
@@ -1636,7 +1666,7 @@ class Spectrum(SpecutilsSpectrum):
         """Explicit wavelength coverage as a detached Quantity, or ``None``.
 
         Stored in ``meta['valid_intervals']``. Gaps are never inferred from
-        wavelength spacing. Supported Speclib methods preserve these limits;
+        wavelength spacing. The ``speclib`` methods preserve these limits, but
         arbitrary inherited specutils operations are not coverage-aware.
         """
         intervals = intervals_from_meta(self.meta)
@@ -1699,15 +1729,15 @@ class Spectrum(SpecutilsSpectrum):
         Parameters
         ----------
         teff : float
-            Effective temperature of the model in Kelvin.
+            Effective temperature in kelvin.
 
         logg : float
-            Surface gravity of the model in cgs units.
+            Base-10 logarithm of the surface gravity in cm s⁻².
 
         metallicity : float, optional
             Native metallicity coordinate (default 0): [Fe/H] for PHOENIX-ACES,
             [M/H] for NewEra, SPHINX, and MPS-ATLAS. SPHINX filenames label
-            [M/H] as ``logZ``. Speclib does not convert between [Fe/H] and [M/H].
+            [M/H] as ``logZ``. ``speclib`` does not convert between [Fe/H] and [M/H].
 
         feh, mh : float, optional
             Explicit native aliases: ``feh`` for PHOENIX-ACES, ``mh`` for [M/H]
@@ -1715,7 +1745,7 @@ class Spectrum(SpecutilsSpectrum):
             Supply only one coordinate form; no abundance conversion is made.
 
         alpha : float, optional
-            Alpha enhancement for NewEra models. This selects a fixed model
+            NewEra [alpha/Fe] in dex (default 0). This selects a fixed model
             slice and is not an interpolation dimension.
 
         co_ratio : float, optional
@@ -1733,29 +1763,46 @@ class Spectrum(SpecutilsSpectrum):
             Available values depend on mixing length and C/O.
 
         wavelength : `~astropy.units.Quantity`, optional
-            Wavelengths of the interpolated spectrum.
+            Target bin centers for resampling after any wavelength cut.
 
         wl_min : `~astropy.units.Quantity`, optional
-            Minimum wavelength of the model spectrum.
+            Inclusive lower wavelength limit.
 
         wl_max : `~astropy.units.Quantity`, optional
-            Maximum wavelength of the model spectrum.
+            Inclusive upper wavelength limit.
 
         model_grid : str, optional
             Model-library selector (default: ``"phoenix-aces"``).
 
         verbose : bool, optional
-            Print details for debugging.
+            Show download information where available.
 
         interpolate : bool, optional
-            Whether to interpolate between grid points. If `True` (default), the spectrum
-            will be trilinearly interpolated in (Teff, logg, native metallicity) space. If `False`,
-            the nearest available grid point will be used without interpolation.
+            Interpolate linearly along each stellar axis (default). Set to
+            ``False`` to select the nearest available model in the fixed slice.
 
         Returns
         -------
         spec : `~speclib.Spectrum`
-            A spectrum for the specified parameters.
+            Surface flux density in erg s⁻¹ cm⁻² Å⁻¹. Native samples are
+            returned in ascending Å unless ``wavelength`` sets the output axis.
+
+        Raises
+        ------
+        ValueError
+            Invalid coordinates, incompatible selections or missing
+            interpolation corners.
+        FileNotFoundError
+            A required library file or native combination is unavailable.
+        NotImplementedError
+            Unrecognized model selector.
+
+        Notes
+        -----
+        See the :doc:`library reference </models/index>` for selectors,
+        download sizes and wavelength conventions. SPHINX I needs a prior
+        :func:`~speclib.download_sphinx_grid` call. Other archive-backed
+        libraries fetch missing data on demand.
         """
         model_grid = utils._normalize_model_grid(model_grid, validate=True)
         mps_atlas_set = utils.MPS_ATLAS_SELECTORS.get(model_grid)
@@ -2138,7 +2185,7 @@ class Spectrum(SpecutilsSpectrum):
         Parameters
         ----------
         wavelength : `~astropy.units.Quantity`
-            Strictly monotonic wavelength-bin centers.
+            At least two positive, strictly monotonic wavelength-bin centers.
         taper : bool, optional
             Use zero flux beyond the sampled range in the full-bin mean.
             By default bins must be supported. A center at a source endpoint
@@ -2147,7 +2194,7 @@ class Spectrum(SpecutilsSpectrum):
         Returns
         -------
         spec_new : `~speclib.Spectrum`
-             A resampled spectrum of the same semantic class as the input.
+             Bin means on the requested axis, preserving the input class.
 
         Notes
         -----
@@ -2206,7 +2253,8 @@ class Spectrum(SpecutilsSpectrum):
         Returns
         -------
         spec_new : `~speclib.Spectrum`
-            A new spectrum of the same semantic class as the input.
+            A new spectrum of the input class with the corresponding mask,
+            uncertainty and coverage, when present.
         """
         if wl_min is None:
             wl_min = self.wavelength.min()
@@ -2240,14 +2288,20 @@ class Spectrum(SpecutilsSpectrum):
         Parameters
         ----------
         delta_lambda : `~astropy.units.Quantity`, optional
-            The spacing of the new wavelength grid. Defaults to the smallest
+            Target spacing of the new wavelength grid. Defaults to the smallest
             spacing in the original grid. Without explicit coverage, the output
             includes both endpoints with floor(span / spacing) samples.
 
         Returns
         -------
         spec_new : `~speclib.Spectrum`
-            A resampled spectrum.
+            A new spectrum in the original wavelength order. With
+            explicit coverage, only complete bins fit inside the samples.
+
+        Raises
+        ------
+        ValueError
+            Discontinuous coverage, invalid spacing or fewer than two centers.
         """
         require_continuous_coverage(self)
         wave = self.wavelength
@@ -2297,11 +2351,9 @@ class Spectrum(SpecutilsSpectrum):
         temporary grid has at least ten samples per FWHM and is no coarser than
         the finest input interval.
 
-        Features within four Gaussian standard deviations of a boundary can
-        lose flux or have a truncated profile because no spectrum is invented
-        outside the observed range. Masked spectra and spectra with uncertainty
-        arrays are rejected because propagating that state is outside the scope
-        of this operation.
+        The endpoint density extends beyond each boundary. Features within
+        four Gaussian standard deviations of an endpoint can lose flux.
+        Masks and uncertainties raise ``NotImplementedError``.
         """
         _validate_spectrum_convolution_state(self)
         delta_lambda_value = _validate_delta_lambda(delta_lambda)
@@ -2348,11 +2400,10 @@ class Spectrum(SpecutilsSpectrum):
         samples per requested log-wavelength FWHM across every interval.
 
         The intrinsic input line width is assumed to be negligible relative to
-        the requested broadening. Wavelength-dependent resolving power is not
-        supported. Features within four Gaussian standard deviations of a
-        boundary do not have the same flux or resolution guarantees as interior
-        features. Masked spectra and spectra with uncertainty arrays are
-        rejected.
+        the requested broadening. Use :meth:`set_variable_resolving_power`
+        for a varying curve. Endpoint extension affects features within
+        four Gaussian standard deviations of a boundary. Masks and
+        uncertainties raise ``NotImplementedError``.
         """
         _validate_spectrum_convolution_state(self)
         resolving_power_value = _validate_resolving_power(resolving_power)
@@ -2394,8 +2445,11 @@ class Spectrum(SpecutilsSpectrum):
         and spectral-density conventions of
         :meth:`set_spectral_resolving_power`. The intrinsic input line width is
         assumed negligible, and the output wavelength sampling is unchanged.
-        Operations whose estimated sparse plan exceeds the work or memory
-        safety limit are rejected.
+        Each interval needs at least two samples per target FWHM.
+        A ``UserWarning`` reports a reduction from 80 to 40 or 20 adaptive
+        cells per FWHM. If the coarsest calculation still exceeds the
+        resource limits, the call raises ``ValueError``. See the
+        :doc:`accuracy and sampling discussion </user_guide/resolution>`.
         """
         _validate_spectrum_convolution_state(self)
         curve_wavelength, curve_resolving_power = (
@@ -2426,7 +2480,7 @@ class Spectrum(SpecutilsSpectrum):
 
         Parameters
         ----------
-        mode : str or speclib.instruments.InstrumentProfile
+        mode : str or speclib.InstrumentProfile
             Case-insensitive hierarchical identifier or resolved profile.
         wavelength : astropy.units.Quantity, optional
             Explicit resampling centers. Centers and their implicit bin edges
@@ -2446,58 +2500,34 @@ class Spectrum(SpecutilsSpectrum):
 
         Returns
         -------
-        Spectrum
-            An independent ordinary spectrum containing only valid samples
-            (with ``on_invalid="nan"``, exactly the requested ``wavelength``
-            with NaN flux in unsupported bins; see :attr:`valid_mask`),
-            with explicit ``valid_intervals`` coverage metadata. Without
-            resampling, original wavelength samples are retained. Wavelength
-            orientation follows the input or explicit requested coordinates.
-            For explicit ``wavelength``, ``valid_intervals`` is the coverage
-            actually returned: the outer implicit bin edges within each
-            requested profile interval. Otherwise it is the nominal profile
-            coverage. The nominal bounds always remain in
-            ``meta['instrument_profile']['valid_intervals_um']``.
+        Spectrum or SpecificIntensitySpectrum
+            Independent spectrum of the input class, with instrument metadata,
+            :attr:`valid_intervals` and :attr:`valid_mask`. The default keeps
+            source samples within the profile. Explicit centers retain their
+            order and set the returned coverage to the modeled bin extents.
+
+        Raises
+        ------
+        ValueError
+            Invalid mode or sampling, insufficient source or calibration
+            coverage, or no supported bins.
+        NotImplementedError
+            A user mask or uncertainty is present.
 
         Notes
         -----
-        Convolution reuses :meth:`set_variable_resolving_power` machinery before
-        cropping or resampling. Each requested interval requires real source
-        and calibration coverage for all contributing source-centered kernels,
-        including their normalization support, bounded locally in each
-        calibration cell. For the default and generated sampling this is the
-        whole profile interval; for explicit ``wavelength`` it is the output
-        region (outer implicit bin edges) of each interval containing
-        requested centers, so a partial-band request needs only local
-        padding. Intervals with no requested centers are not required.
-        Insufficient coverage or
-        sampling raises an error. Source flux within output detector gaps
-        contributes to convolution before cropping.
+        Convolution precedes detector selection. Supply a continuous source
+        with negligible intrinsic width and enough padding around each
+        requested region. No correction for finite input resolution,
+        throughput or noise is applied.
 
-        With ``on_invalid="nan"`` each requested bin is classified using the
-        implicit edges of the *complete* requested array, so excluding a bin
-        never changes a neighbor's width. A bin is supported only if both its
-        edges lie in one explicit interval (not across a detector gap) and the
-        resolving-power calibration covers its convolution padding. Supported
-        bins agree with strict results using the same original bin edges and
-        convolution window to round-off; unsupported bins are NaN. Different
-        convolution windows can introduce discretization differences.
-        ``valid_intervals`` covers only supported bins and
-        ``meta['instrument_profile']`` records ``requested_bins`` and
-        ``valid_bins``. Inadequate *source-model* coverage or sampling is not
-        an unsupported instrument bin and still raises. No flux or calibration
-        is extrapolated. NaN bins are not data: convolution and
-        coverage-aware operations reject them, and ``resample()``/``bin()``
-        use only supported samples.
-        Masked spectra and uncertainties are unsupported, as in the generic
-        convolution methods. Resampling uses :meth:`resample` (implicit bins);
-        use :meth:`bin` separately for measured observational bin widths.
-
-        This assumes negligible intrinsic source widths and applies no finite
-        model-resolution correction, throughput, noise, or detector effects.
-        Unknown native resolution is the caller's responsibility. Numeric
-        ``meta['native_resolving_power']`` is checked when supplied; descriptive
-        native-resolution metadata produces a warning.
+        Strict sampling infers edges within each profile interval. With
+        ``on_invalid="nan"``, edges come from the entire original array.
+        Each bin must fit in one interval with calibrated kernel support.
+        Exclusions leave NaNs and trigger one warning. The instrument
+        metadata record ``requested_bins`` and ``valid_bins`` in this mode.
+        Source coverage and sampling errors always raise. See the
+        :doc:`instrument guide </user_guide/instrument_profiles>`.
         """
         _validate_spectrum_convolution_state(self)
         profile, operations, support = _prepare_instrument_observation(
@@ -2524,23 +2554,27 @@ class Spectrum(SpecutilsSpectrum):
     @u.quantity_input(center=u.AA, width=u.AA)
     def bin(self, center, width):
         """
-        Bin a model spectrum within specified wavelength bins.
+        Measure mean flux densities in explicit wavelength bins.
 
         Parameters
         ----------
         center : `~astropy.units.Quantity`
-            The centers of the wavelength bins.
+            One-dimensional wavelength-bin centers.
 
         width : `~astropy.units.Quantity`
-            The widths of the wavelength bins.
+            Positive full widths with the same shape as the centers.
 
         Returns
         -------
         `~speclib.BinnedSpectrum`
+            One mean density per bin, in the input unit. Centers and positive
+            full widths must be matching one-dimensional arrays.
 
         Notes
         -----
-        With explicit coverage, bins must lie entirely in a valid, sampled
+        The trapezoidal mean spans the first and last samples inside each
+        bin. At least two samples are required. There is no interpolation
+        to the edges. With explicit coverage, bins must lie in a valid, sampled
         interval. Gap-straddling bins are rejected, including valid centers
         whose edges enter a gap. Result coverage is the union of bin extents.
 
@@ -2551,10 +2585,21 @@ class Spectrum(SpecutilsSpectrum):
 
 
 class BinnedSpectrum(object):
-    """
-    Represents a spectrum that has been binned into specified wavelength intervals.
+    """Mean flux densities in explicit rectangular wavelength channels.
 
-    Useful for simulating photometric measurements or spectral channels.
+    Parameters
+    ----------
+    center : `~astropy.units.Quantity`
+        One-dimensional wavelength-bin centers.
+
+    width : `~astropy.units.Quantity`
+        Positive full widths with the same shape as the centers.
+
+    flux : `~astropy.units.Quantity` or array-like
+        Mean flux density in each bin. Include units when constructing
+        a spectrum directly.
+    meta : dict, optional
+        Metadata copied into the result.
 
     Attributes
     ----------
@@ -2571,26 +2616,13 @@ class BinnedSpectrum(object):
         The upper bounds of the wavelength bins.
 
     flux : `~astropy.units.Quantity`
-        The binned flux array.
+        Mean density per channel in the input unit.
+    meta : dict
+        Source metadata and any declared coverage.
     """
 
     @u.quantity_input(center=u.AA, width=u.AA)
     def __init__(self, center, width, flux, meta=None):
-        """
-        Parameters
-        ----------
-        center : `~astropy.units.Quantity`
-            The centers of the wavelength bins.
-
-        width : `~astropy.units.Quantity`
-            The widths of the wavelength bins.
-
-        flux : `~astropy.units.Quantity` or array-like
-            Mean flux density in each bin. Include units when constructing
-            a spectrum directly.
-        meta : dict, optional
-            Metadata copied into the result.
-        """
         _validate_bins(center, width)
         if np.shape(flux) != center.shape:
             raise ValueError("Provide one flux value per bin")
@@ -2623,6 +2655,21 @@ class BinnedSpecificIntensitySpectrum(object):
         per-steradian units, such as ``erg / (s cm2 sr Angstrom)``.
     meta : dict, optional
         Metadata copied into the result.
+
+    Attributes
+    ----------
+    center : astropy.units.Quantity
+        Wavelength-bin centers.
+    width : astropy.units.Quantity
+        Full bin widths.
+    lower : astropy.units.Quantity
+        Lower bin edges.
+    upper : astropy.units.Quantity
+        Upper bin edges.
+    intensity : astropy.units.Quantity
+        One mean specific intensity per bin.
+    meta : dict
+        Copied source metadata and any declared coverage.
     """
 
     @u.quantity_input(center=u.AA, width=u.AA)
@@ -2668,7 +2715,14 @@ class SpecificIntensitySpectrum(Spectrum):
         Compatibility alias used when copying spectra. Prefer ``intensity``.
         Specify only one of ``intensity`` and ``flux``.
     **kwargs : dict
-        Other arguments passed to :class:`specutils.Spectrum`.
+        Other arguments passed to ``specutils.Spectrum``.
+
+    Notes
+    -----
+    The inherited :attr:`~speclib.Spectrum.flux` contains the same values
+    as :attr:`intensity`, including the inverse steradian. Use
+    :meth:`from_library` for native intensity models. The flux loaders
+    ``from_grid`` and ``from_smitha2025`` are unavailable on this class.
     """
 
     def __init__(self, *, spectral_axis=None, intensity=None, flux=None, **kwargs):
@@ -2829,6 +2883,22 @@ class SpecificIntensityGrid(object):
         Strictly increasing native values of ``cos(theta)`` in ``(0, 1]``.
     meta : dict, optional
         Metadata shared by the complete model and simulation state.
+
+    Attributes
+    ----------
+    mu : numpy.ndarray
+        Dimensionless viewing cosines in increasing order.
+    wavelength : astropy.units.Quantity
+        Shared wavelength samples, ascending or descending.
+    spectral_axis : astropy.units.Quantity
+        The same coordinate as ``wavelength``.
+    intensity : astropy.units.Quantity
+        Finite specific intensity per wavelength and steradian, with
+        one row per disk position and one column per wavelength.
+    unit : astropy.units.Unit
+        Unit of ``intensity``.
+    meta : dict
+        Source and simulation metadata. Individual spectra also record ``mu``.
     """
 
     def __init__(self, spectral_axis, intensities, mu, meta=None):
@@ -3031,34 +3101,89 @@ class SpecificIntensityGrid(object):
 
 
 class SpectralGrid(MetallicityGridMetadata):
-    """
-    Represents a multi-dimensional grid of synthetic spectra from a model library.
+    """Stellar surface flux densities on a shared wavelength axis.
 
-    Provides fast access to preloaded spectra and supports trilinear interpolation
-    in (Teff, logg, native metallicity) space.
+    Load a parameter range once and interpolate with :meth:`get_spectrum`
+    or :meth:`get_flux`. See :doc:`/user_guide/spectral_grids` for examples.
+
+    Parameters
+    ----------
+    teff_bds : pair of floats
+        Lower and upper effective temperatures in kelvin.
+    logg_bds : pair of floats
+        Lower and upper log g in cgs.
+    metallicity_bds : pair of floats
+        Lower and upper native metallicities in dex.
+    mh_bds : pair of floats, optional
+        Alternative to ``metallicity_bds`` for [M/H] grids only.
+    wavelength : astropy.units.Quantity, optional
+        Target centers for resampling each model before any convolution.
+    spectral_resolution : astropy.units.Quantity, optional
+        Constant Gaussian FWHM in wavelength.
+    spectral_resolving_power : float or astropy.units.Quantity, optional
+        Constant dimensionless resolving power. Supply at most one
+        broadening option.
+    model_grid : str, optional
+        :doc:`Flux library selector </models/index>`. Defaults to ``"phoenix-aces"``.
+    co_ratio : float, optional
+        Elemental C/O number ratio, required for both SPHINX libraries.
+    cloud_model, mixing_length, cloud_opacity : optional
+        Fixed SPHINX II selections as in :meth:`Spectrum.from_grid`.
+    **kwargs : dict
+        Model options for :meth:`Spectrum.from_grid`, including ``wl_min``,
+        ``wl_max`` and NewEra ``alpha``. Choose nearest or interpolated
+        retrieval on :meth:`get_flux`.
 
     Attributes
     ----------
-    teff_bds : iterable
-        The lower and upper bounds of the model temperatures to load.
-
-    logg_bds : iterable
-        The lower and upper bounds of the model logg values to load.
-
-    metallicity_bds : iterable
-        The lower and upper bounds of the native metallicity coordinate to load.
-
-    wavelength : `~astropy.units.Quantity`
-        Wavelengths of the interpolated spectrum.
-
+    wavelength : astropy.units.Quantity
+        Shared wavelength samples.
+    data : numpy.ndarray
+        Numeric flux densities, shape (n_models, n_wavelength). Rows
+        correspond to ``points`` and columns to ``wavelength``.
+    unit : astropy.units.Unit
+        Flux density unit of ``data``.
+    teff_bds : tuple
+        Aligned temperature limits in kelvin.
+    logg_bds : tuple
+        Aligned log g limits in cgs.
+    metallicity_bds : tuple
+        Aligned native metallicity limits in dex.
+    teffs : numpy.ndarray
+        Selected effective temperatures in kelvin.
+    loggs : numpy.ndarray
+        Selected log g values.
+    metallicities : numpy.ndarray
+        Selected metallicities in dex.
+    metallicity_type : str
+        ``"feh"`` for [Fe/H] or ``"mh"`` for [M/H] on libraries with a
+        defined metallicity scale.
+    points : numpy.ndarray
+        Loaded (temperature, log g, metallicity) triples, shape (n_models, 3).
     fluxes : dict
-        The fluxes of the model grid. Sorted by fluxes[teff][logg][metallicity].
-
+        Flux density quantities indexed by ``[teff][logg][metallicity]``.
+    meta : dict
+        Source library, metallicity axis and any fixed physical selections.
     model_grid : str
-        Accepted model selector. PHOENIX-ACES, SPHINX I V4, and the reduced NewEra
-        products are the primary documented families; compatibility selectors
-        have additional cache requirements.
+        Selected library.
+    grid_points : dict
+        Available library axes before applying bounds.
+    grid_teffs : numpy.ndarray
+        Available temperatures in kelvin.
+    grid_loggs : numpy.ndarray
+        Available log g values in cgs.
+    grid_metallicities : numpy.ndarray
+        Available native metallicities in dex.
+    model_set : str or None
+        Selected MPS-ATLAS set, if applicable.
+    co_ratio : float or None
+        Selected SPHINX C/O ratio, if applicable.
 
+    Notes
+    -----
+    Bounds expand to bracketing axis values. Limits outside the library
+    range are clipped with a ``UserWarning``. Reversed or nonfinite bounds
+    raise ``ValueError``. Only available combinations enter the grid.
     """
 
     def __init__(
@@ -3078,40 +3203,6 @@ class SpectralGrid(MetallicityGridMetadata):
         cloud_opacity=None,
         **kwargs,
     ):
-        """
-        Parameters
-        ----------
-        teff_bds : iterable
-            The lower and upper bounds of the model temperatures to load.
-
-        logg_bds : iterable
-            The lower and upper bounds of the model logg values to load.
-
-        metallicity_bds : iterable
-            The lower and upper bounds of the native metallicity coordinate to load.
-
-        mh_bds : iterable, optional
-            Native bounds alias for [M/H] grids. Supply exactly one bounds
-            form; no [Fe/H]-to-[M/H] conversion is performed.
-
-        wavelength : `~astropy.units.Quantity`, optional
-            Wavelengths of the interpolated spectrum.
-
-        spectral_resolution : `~astropy.units.Quantity`
-            Constant Gaussian FWHM in wavelength to apply to every spectrum.
-
-        spectral_resolving_power : float or `~astropy.units.Quantity`, optional
-            Constant resolving power to apply to every spectrum.
-
-        model_grid : str, optional
-            Model-library selector (default: ``"phoenix-aces"``).
-
-        co_ratio : float, optional
-            Fixed elemental C/O number ratio, required for both SPHINX libraries.
-
-        cloud_model, mixing_length, cloud_opacity : optional
-            Fixed SPHINX II selections as in :meth:`Spectrum.from_grid`.
-        """
         reject_grid_metallicity_keywords(kwargs)
         self.model_grid = utils._normalize_model_grid(model_grid, validate=True)
         metallicity_bds = resolve_metallicity(
@@ -3418,15 +3509,26 @@ class SpectralGrid(MetallicityGridMetadata):
         samples_per_resolution_element: float | None = None,
         on_invalid: str = "raise",
     ) -> "SpectralGrid":
-        """Return a grid matched to an instrument profile.
+        """Match all stored models to an instrument without reloading the grid.
 
-        Parameters and scientific conventions match :meth:`Spectrum.observed_by`,
-        including ``on_invalid``. With ``on_invalid="nan"`` every model shares
-        the same validity mask and NaN columns (:attr:`valid_mask`), and one
-        warning is issued per call. A convolution plan is built once per requested valid interval and reused
-        for every stored spectrum. Always returns an ordinary independent
-        SpectralGrid containing valid samples and explicit ``valid_intervals``
-        metadata. No model files are loaded again.
+        Parameters
+        ----------
+        mode : str or InstrumentProfile
+            Mode identifier or resolved profile.
+        wavelength : astropy.units.Quantity, optional
+            Strictly monotonic detector centers. Omit both sampling options to
+            retain native samples within coverage.
+        samples_per_resolution_element : float, optional
+            Approximate samples per FWHM in place of explicit centers.
+        on_invalid : {"raise", "nan"}, optional
+            Raise on unsupported explicit bins (default) or preserve them as
+            NaN columns with a shared :attr:`valid_mask` and one warning.
+
+        Returns
+        -------
+        SpectralGrid
+            Independent grid with instrument metadata and explicit coverage.
+            Source, padding and error conventions match :meth:`Spectrum.observed_by`.
         """
         require_continuous_coverage(self)
         if self.wavelength is None or not self.points.size:
@@ -3465,14 +3567,15 @@ class SpectralGrid(MetallicityGridMetadata):
     def get_flux(
         self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET
     ):
-        """
+        """Retrieve independent flux densities at the selected wavelength samples.
+
         Parameters
         ----------
         teff : float
-            Effective temperature of the model in Kelvin.
+            Effective temperature in kelvin.
 
         logg : float
-            Surface gravity of the model in cgs units.
+            Base-10 logarithm of the surface gravity in cm s⁻².
 
         metallicity : float
             Native metallicity coordinate of the selected model library.
@@ -3483,14 +3586,19 @@ class SpectralGrid(MetallicityGridMetadata):
             ``ValueError``. Supply exactly one coordinate form.
 
         interpolate : bool, optional
-            Whether to interpolate between grid points. If `True` (default), the spectrum
-            will be trilinearly interpolated in (Teff, logg, native metallicity) space. If `False`,
-            the nearest available grid point will be used without interpolation.
+            Interpolate linearly along each stellar axis (default). Set to
+            ``False`` to select the nearest available model in the fixed slice.
 
         Returns
         -------
         flux : `~astropy.units.Quantity`
-            Independent flux densities as a 1-D vector aligned to ``self.wavelength``.
+            Independent flux densities aligned with ``wavelength``.
+
+        Raises
+        ------
+        ValueError
+            Coordinates outside the loaded bounds or a missing interpolation
+            corner. Nearest selection also requires in-bounds coordinates.
         """
 
         metallicity = resolve_metallicity(
@@ -3510,7 +3618,7 @@ class SpectralGrid(MetallicityGridMetadata):
         Returns
         -------
         Spectrum
-            An independent Speclib spectrum on the grid's wavelength axis.
+            An independent spectrum on the grid's wavelength axis.
             Use :meth:`get_flux` when only the flux Quantity is needed.
         """
 
@@ -3532,41 +3640,84 @@ class SpectralGrid(MetallicityGridMetadata):
 
 
 class BinnedSpectralGrid(MetallicityGridMetadata):
-    """
-    Represents a multi-dimensional grid of binned spectra from a model library.
+    """Mean surface flux densities in fixed wavelength bins for each model.
 
-    Supports trilinear interpolation over the parameter space.
+    Parameters
+    ----------
+    teff_bds : pair of floats
+        Lower and upper effective temperatures in kelvin.
+    logg_bds : pair of floats
+        Lower and upper log g in cgs.
+    metallicity_bds : pair of floats
+        Lower and upper native metallicities in dex.
+    mh_bds : pair of floats, optional
+        Alternative to ``metallicity_bds`` for [M/H] grids only.
+    center, width : astropy.units.Quantity
+        Required matching one-dimensional arrays of bin centers and positive
+        full widths. Each bin needs at least two samples per model. See
+        :meth:`Spectrum.bin` for the averaging convention.
+    model_grid : str, optional
+        :doc:`Flux library selector </models/index>`. Defaults to ``"phoenix-aces"``.
+    co_ratio : float, optional
+        Elemental C/O number ratio, required for both SPHINX libraries.
+    cloud_model, mixing_length, cloud_opacity : optional
+        Fixed SPHINX II selections as in :meth:`Spectrum.from_grid`.
+    **kwargs : dict
+        Model options for :meth:`Spectrum.from_grid`, including ``wl_min``,
+        ``wl_max`` and NewEra ``alpha``. Choose nearest or interpolated
+        retrieval on :meth:`get_flux`.
 
     Attributes
     ----------
-    teff_bds : iterable
-        The lower and upper bounds of the model temperatures to load.
-
-    logg_bds : iterable
-        The lower and upper bounds of the model logg values to load.
-
-    metallicity_bds : iterable
-        The lower and upper bounds of the native metallicity coordinate to load.
-
-    center : `~astropy.units.Quantity`
-        The centers of the wavelength bins.
-
-    width : `~astropy.units.Quantity`
-        The widths of the wavelength bins.
-
-    lower : `~astropy.units.Quantity`
-        The lower bounds of the wavelength bins.
-
-    upper : `~astropy.units.Quantity`
-        The upper bounds of the wavelength bins.
-
+    center : astropy.units.Quantity
+        Wavelength-bin centers in output order.
+    width : astropy.units.Quantity
+        Full widths of the bins.
+    lower : astropy.units.Quantity
+        Lower wavelength limits.
+    upper : astropy.units.Quantity
+        Upper wavelength limits.
+    teff_bds : tuple
+        Aligned temperature limits in kelvin.
+    logg_bds : tuple
+        Aligned log g limits in cgs.
+    metallicity_bds : tuple
+        Aligned native metallicity limits in dex.
+    teffs : numpy.ndarray
+        Selected effective temperatures in kelvin.
+    loggs : numpy.ndarray
+        Selected log g values.
+    metallicities : numpy.ndarray
+        Selected metallicities in dex.
+    metallicity_type : str
+        ``"feh"`` for [Fe/H] or ``"mh"`` for [M/H] on libraries with a
+        defined metallicity scale.
+    points : numpy.ndarray
+        Loaded (temperature, log g, metallicity) triples, shape (n_models, 3).
     fluxes : dict
-        The fluxes of the model grid. Sorted by fluxes[teff][logg][metallicity].
-
+        Flux density quantities indexed by ``[teff][logg][metallicity]``.
+    meta : dict
+        Source library, metallicity axis and any fixed physical selections.
     model_grid : str
-        Accepted model selector. Support and cache requirements vary by model
-        family.
+        Selected library.
+    grid_points : dict
+        Available library axes before applying bounds.
+    grid_teffs : numpy.ndarray
+        Available temperatures in kelvin.
+    grid_loggs : numpy.ndarray
+        Available log g values in cgs.
+    grid_metallicities : numpy.ndarray
+        Available native metallicities in dex.
+    model_set : str or None
+        Selected MPS-ATLAS set, if applicable.
+    co_ratio : float
+        Fixed ratio on SPHINX I grids.
 
+    Notes
+    -----
+    Bounds expand to bracketing axis values. Limits outside the library
+    range are clipped with a ``UserWarning``. Reversed or nonfinite bounds
+    raise ``ValueError``. Only available combinations enter the grid.
     """
 
     def __init__(
@@ -3574,35 +3725,6 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
         model_grid="phoenix-aces", *, mh_bds=UNSET, co_ratio=None,
         cloud_model=None, mixing_length=None, cloud_opacity=None, **kwargs
     ):
-        """
-        Parameters
-        ----------
-        teff_bds : iterable
-            The lower and upper bounds of the model temperatures to load.
-
-        logg_bds : iterable
-            The lower and upper bounds of the model logg values to load.
-
-        metallicity_bds : iterable
-            The lower and upper bounds of the native metallicity coordinate to load.
-
-        mh_bds : iterable, optional
-            Native bounds alias for [M/H] grids. Supply exactly one bounds
-            form. No abundance conversion is performed.
-
-        center : `~astropy.units.Quantity`
-            The centers of the wavelength bins.
-
-        width : `~astropy.units.Quantity`
-            The widths of the wavelength bins.
-
-        model_grid : str, optional
-            Accepted model selector. Support and cache requirements vary by
-            model family.
-
-        co_ratio, cloud_model, mixing_length, cloud_opacity : optional
-            Fixed SPHINX selections as in :meth:`Spectrum.from_grid`.
-        """
         reject_grid_metallicity_keywords(kwargs)
         self.model_grid = utils._normalize_model_grid(model_grid, validate=True)
         metallicity_bds = resolve_metallicity(
@@ -3700,14 +3822,15 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
     def get_flux(
         self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET
     ):
-        """
+        """Retrieve independent flux densities at the selected bins.
+
         Parameters
         ----------
         teff : float
-            Effective temperature of the model in Kelvin.
+            Effective temperature in kelvin.
 
         logg : float
-            Surface gravity of the model in cgs units.
+            Base-10 logarithm of the surface gravity in cm s⁻².
 
         metallicity : float
             Native metallicity coordinate of the selected model library.
@@ -3717,14 +3840,13 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
             PHOENIX-ACES, ``mh`` for [M/H] grids. Supply only one form.
 
         interpolate : bool, optional
-            Whether to interpolate between grid points. If `True` (default), the spectrum
-            will be trilinearly interpolated in (Teff, logg, native metallicity) space. If `False`,
-            the nearest available grid point will be used without interpolation.
+            Interpolate linearly along each stellar axis (default). Set to
+            ``False`` to select the nearest available model in the fixed slice.
 
         Returns
         -------
         flux : `~astropy.units.Quantity`
-            The interpolated flux array.
+            Independent mean flux densities in ``center`` order.
         """
 
         metallicity = resolve_metallicity(

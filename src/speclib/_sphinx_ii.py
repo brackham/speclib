@@ -97,10 +97,22 @@ def _build_cache(archive, product, stage, database):
 def download_sphinx_ii_grid(cloud_model, *, mixing_length=None, overwrite=False, library_root=None):
     """Cache one checksum-verified SPHINX II V3 spectral archive.
 
-    Select 'condensate' alone or 'gray' with dimensionless mixing_length
-    0.5 or 1.0. Return the dedicated cache directory under library_root
-    (the configured library root by default). Setting overwrite=True fetches
-    and rebuilds only the selected product.
+    Parameters
+    ----------
+    cloud_model : {"condensate", "gray"}
+        Cloud treatment.
+    mixing_length : float, optional
+        For gray clouds supply 0.5 or 1.0 pressure scale heights. Omit for
+        condensates.
+    overwrite : bool, optional
+        Download and rebuild the selected product even if cached.
+    library_root : path-like, optional
+        Base cache directory. Defaults to :func:`speclib.utils.get_library_root`.
+
+    Returns
+    -------
+    pathlib.Path
+        Directory containing the selected archive and its spectral index.
     """
     from .utils import get_library_root
 
@@ -152,11 +164,17 @@ def _cache_key(cloud_model, mixing_length, library_root=None):
 
 
 def available_sphinx_ii_models(cloud_model, *, mixing_length=None, library_root=None):
-    """Map native (Teff, log g, [M/H], C/O, log opacity) tuples to archive paths.
+    """List native SPHINX II models in one V3 archive.
 
-    Select a product as for download_sphinx_ii_grid. The last coordinate is
-    None for condensates and log10 of gray opacity in cm²/g otherwise.
-    Returns a detached dictionary of the available models in that V3 archive.
+    Select the cloud treatment, mixing length and cache root as for
+    :func:`download_sphinx_ii_grid`. The first call can download the archive.
+
+    Returns
+    -------
+    dict
+        Independent mapping from (temperature in K, log g in cgs, [M/H],
+        C/O, log opacity) to member paths. The last coordinate is ``None``
+        for condensates or log₁₀ of the gray opacity in cm²/g.
     """
     return _inventory(*_cache_key(cloud_model, mixing_length, library_root)).copy()
 

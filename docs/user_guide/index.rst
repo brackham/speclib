@@ -1,18 +1,17 @@
 User guide
 ==========
 
-Short guides to common tasks. For worked examples, see the
-:doc:`../tutorials/index`; for signatures and parameters, see the
-:doc:`../api/index`.
+Start with a library model or your own wavelength and flux arrays.
+For worked examples with plots, see the :doc:`../tutorials/index`.
 
 .. toctree::
    :maxdepth: 1
 
-   spectra
-   specific_intensities
-   spectral_grids
    model_libraries
+   spectral_grids
    interpolation
+   spectra
    resolution
    instrument_profiles
+   specific_intensities
    photometry

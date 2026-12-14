@@ -29,21 +29,34 @@ class Filter:
 
     Attributes
     ----------
-    name, filter_id : str
+    filter_id : str
         Exact SVO identifier.
+    name : str
+        Same as ``filter_id``.
     response : Spectrum
-        Native transmission samples in Angstrom and dimensionless units.
+        Native dimensionless response on an Å wavelength axis.
     meta : dict
-        Complete SVO metadata with native quantities, plus snapshot provenance.
-    wl_eff, wl_ref, wl_pivot, bandwidth : Quantity or None
-        SVO effective, reference and pivot wavelengths and effective width.
-    zeropoint_flux, zeropoint_flux_err : Quantity or None
-        Selected Pogson zero point and reported uncertainty in source units.
-    detector_type, response_convention : str
-        SVO detector type (photon or energy) and integration convention
-        (photon, energy or preweighted).
-    source, mag_system : str
-        Catalog name and selected magnitude system.
+        SVO metadata with native quantities and snapshot provenance.
+    wl_eff : astropy.units.Quantity or None
+        SVO effective wavelength used for SED plots.
+    wl_ref : astropy.units.Quantity or None
+        Survey reference wavelength.
+    wl_pivot : astropy.units.Quantity or None
+        SVO pivot wavelength.
+    bandwidth : astropy.units.Quantity or None
+        Effective width from SVO.
+    zeropoint_flux : astropy.units.Quantity or None
+        Selected Pogson zero point in the native flux density unit.
+    zeropoint_flux_err : astropy.units.Quantity or None
+        Published uncertainty, if supplied.
+    detector_type : str
+        SVO detector classification, ``"photon"`` or ``"energy"``.
+    response_convention : str
+        Integration convention, ``"photon"``, ``"energy"`` or ``"preweighted"``.
+    source : str
+        Catalog name, ``"SVO FPS"``.
+    mag_system : str
+        Selected magnitude system.
     snapshot_path : pathlib.Path
         Portable snapshot in the configured library root.
     """
@@ -68,19 +81,44 @@ class Filter:
 
     @staticmethod
     def list_available(facility, instrument=None):
-        """Query SVO by facility and optional instrument. Return its Astropy
-        table, including the selectable ``filterID`` column and catalog metadata.
+        """Query the SVO catalog for filter identifiers.
+
+        Parameters
+        ----------
+        facility : str
+            Observatory or survey, for example ``"JWST"``.
+        instrument : str, optional
+            Restrict the search to an instrument such as ``"NIRCam"``.
+
+        Returns
+        -------
+        astropy.table.Table
+            Catalog metadata. Use the case-sensitive ``filterID`` values to
+            construct :class:`Filter` objects. Discovery requires service access.
         """
         from astroquery.svo_fps import SvoFps
 
         return SvoFps.get_filter_list(facility, instrument=instrument)
 
     def get_zeropoint(self, mag_system):
-        """Return a Pogson zero point in its native flux-density unit.
+        """Retrieve a zero point without changing the selected calibration.
 
-        An alternate system uses its own snapshot and leaves this filter
-        unchanged. Construct a Filter in that system to inspect its metadata,
-        uncertainty and provenance. Raises ValueError for missing calibrations.
+        Parameters
+        ----------
+        mag_system : {"Vega", "AB", "ST"}
+            Magnitude system. An alternate system uses a separate snapshot.
+
+        Returns
+        -------
+        astropy.units.Quantity
+            Pogson zero point in the native flux density unit, often Jy.
+
+        Raises
+        ------
+        ValueError
+            Missing calibration, unsupported zero point or mismatched profile
+            revisions. Construct a filter in the requested system to inspect
+            its metadata, uncertainty and provenance.
         """
         cal = self if mag_system == self.mag_system else Filter(self.filter_id, mag_system)
         if (cal.meta["provenance"]["curve_sha256"] != self.meta["provenance"]["curve_sha256"]
@@ -109,11 +147,15 @@ class SED(object):
     Attributes
     ----------
     wavelength : `~astropy.units.Quantity`
-        Effective wavelengths of the filters.
+        Effective wavelengths in Å, with NaN for missing values.
     bandwidth : `~astropy.units.Quantity`
-        Bandwidths of the filters.
+        Effective widths in Å, with NaN for missing values.
     flux : `~astropy.units.Quantity`
-        Band-averaged flux densities.
+        Band means in filter order, in the units returned by :func:`apply_filter`.
+    meta : dict
+        Copy of the source spectrum metadata.
+    model_grid : str or None
+        Source library, if known.
     filter_provenance : list of dict
         Snapshot identities and integration conventions in the supplied filter order.
     """
@@ -146,28 +188,30 @@ class SED(object):
         self, teff, logg, metallicity=UNSET, filters=None, model_grid="phoenix-aces",
         *, feh=UNSET, mh=UNSET, **kwargs
     ):
-        """
-        Create an SED from a stellar model grid.
+        """Calculate synthetic photometry for a stellar model.
 
         Parameters
         ----------
         teff : float
-            Effective temperature [K]
+            Effective temperature in kelvin.
         logg : float
-            Surface gravity [cgs]
+            Base-10 logarithm of surface gravity in cm s⁻².
         metallicity : float
-            Native metallicity coordinate of the selected model library.
-            Speclib does not convert between [Fe/H] and [M/H].
+            Required native metallicity in dex, unless a native alias is used.
+        filters : sequence of Filter
+            Required passbands in output order.
+        model_grid : str, optional
+            Library selector, default ``"phoenix-aces"``.
         feh, mh : float, optional
-            Native aliases as in ``Spectrum.from_grid``; supply only one form.
-        filters : list
-            List of `~speclib.Filter` objects
-        model_grid : str
-            Name of model grid (default 'phoenix-aces')
+            Native alternatives to ``metallicity`` as in :meth:`Spectrum.from_grid`.
+        **kwargs : dict
+            Additional :meth:`Spectrum.from_grid` selections, including
+            ``interpolate`` and fixed physical parameters.
 
         Returns
         -------
-        `~speclib.SED`
+        SED
+            Band-averaged surface flux densities and snapshot metadata.
         """
         model_grid = _normalize_model_grid(model_grid)
         metallicity = resolve_metallicity(metallicity, model_grid, feh=feh, mh=mh)
@@ -182,35 +226,59 @@ class SED(object):
 
 
 class SEDGrid(MetallicityGridMetadata):
-    """
-    A grid of SEDs for quick interpolation.
+    """Precompute PHOENIX-ACES photometry for repeated interpolation.
+
+    Parameters
+    ----------
+    teff_bds : pair of floats
+        Lower and upper effective temperatures in kelvin.
+    logg_bds : pair of floats
+        Lower and upper log g in cgs.
+    metallicity_bds : pair of floats
+        Lower and upper [Fe/H] values in dex.
+    filters : iterable of Filter
+        Required passbands, in output order.
+    model_grid : str, optional
+        Only ``"phoenix-aces"`` is supported. Other products raise
+        ``NotImplementedError``.
 
     Attributes
     ----------
-    teff_bds : iterable
-        The lower and upper bounds of the model temperatures to load.
-
-    logg_bds : iterable
-        The lower and upper bounds of the model logg values to load.
-
-    metallicity_bds : iterable
-        The lower and upper bounds of the native metallicity coordinate to load.
-
-    wavelength : `~astropy.units.Quantity`
-        Effective wavelengths of the SED grid.
-
-    bandwidth : `~astropy.units.Quantity`
-        Bandwidths of the interpolated SED grid.
-
+    wavelength : astropy.units.Quantity
+        Filter effective wavelengths in Å, with NaN for missing values.
+    bandwidth : astropy.units.Quantity
+        Effective widths in Å, with NaN for missing values.
     filter_provenance : list of dict
-        Snapshot identities and integration conventions in the supplied filter order.
-
+        Snapshot identities and integration conventions in filter order.
+    grid_metallicities : numpy.ndarray
+        Available PHOENIX-ACES [Fe/H] coordinates in dex.
+    teff_bds : tuple
+        Aligned temperature limits in kelvin.
+    logg_bds : tuple
+        Aligned log g limits in cgs.
+    metallicity_bds : tuple
+        Aligned [Fe/H] limits in dex.
+    teffs : numpy.ndarray
+        Selected effective temperatures in kelvin.
+    loggs : numpy.ndarray
+        Selected log g values.
+    metallicities : numpy.ndarray
+        Selected metallicities in dex.
+    metallicity_type : str
+        ``"feh"`` for [Fe/H].
+    points : numpy.ndarray
+        Loaded (temperature, log g, metallicity) triples, shape (n_models, 3).
     fluxes : dict
-        The fluxes of the model grid. Sorted by fluxes[teff][logg][metallicity].
-
+        Flux density quantities indexed by ``[teff][logg][metallicity]``.
+    meta : dict
+        Source library, metallicity axis and any fixed physical selections.
     model_grid : str
-        Name of the model grid. Only `phoenix-aces` is currently supported.
+        ``"phoenix-aces"``.
 
+    Notes
+    -----
+    Bounds follow the :doc:`grid alignment rules </user_guide/interpolation>`.
+    Each model must cover the passbands. See :func:`apply_filter`.
     """
 
     def __init__(
@@ -221,24 +289,6 @@ class SEDGrid(MetallicityGridMetadata):
         filters=None,
         model_grid="phoenix-aces",
     ):
-        """
-        Parameters
-        ----------
-        teff_bds : iterable
-            The lower and upper bounds of the model temperatures to load.
-
-        logg_bds : iterable
-            The lower and upper bounds of the model logg values to load.
-
-        metallicity_bds : iterable
-            The lower and upper bounds of the native metallicity coordinate to load.
-
-        filters : iterable
-            An iterable of `~speclib.Filter` objects.
-
-        model_grid : str, optional
-            Name of the model grid. Only `phoenix-aces` is currently supported.
-        """
         self.model_grid = _normalize_model_grid(model_grid)
         metallicity_bds = resolve_metallicity(
             metallicity_bds, self.model_grid, parameter="metallicity_bds"
@@ -290,10 +340,31 @@ class SEDGrid(MetallicityGridMetadata):
         self.bandwidth = sed.bandwidth
 
     def get_flux(self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET):
-        """Return independent band flux densities in filter order at the requested coordinates.
+        """Retrieve independent band flux densities.
 
-        Supply native PHOENIX [Fe/H] as metallicity or feh. By default all
-        interpolation corners are required. Use interpolate=False for nearest.
+        Parameters
+        ----------
+        teff : float
+            Effective temperature in kelvin.
+        logg : float
+            Base-10 logarithm of surface gravity in cm s⁻².
+        metallicity : float
+            Native PHOENIX-ACES [Fe/H] in dex.
+        interpolate : bool, optional
+            Interpolate between available corners (default) or select the
+            nearest model with ``False``.
+        feh : float, optional
+            Alternative to ``metallicity``.
+
+        Returns
+        -------
+        astropy.units.Quantity
+            One mean flux density per filter in erg s⁻¹ cm⁻² Å⁻¹, in input order.
+
+        Raises
+        ------
+        ValueError
+            Query outside the grid bounds or missing interpolation corner.
         """
         value = resolve_metallicity(metallicity, self.model_grid, feh=feh)
         return _retrieve_grid_flux(self, (teff, logg, value), interpolate)[1]
@@ -321,7 +392,21 @@ def apply_filter(spec, filt):
     astropy.units.Quantity
         Mean flux density in the input per-wavelength unit, or in
         erg / (s cm2 Angstrom) for a per-frequency input. Input samples
-        and response are preserved.
+        and response are preserved. Spectrum uncertainties are not propagated.
+
+    Raises
+    ------
+    ValueError
+        Missing weighted coverage, including masked samples or detector
+        gaps in the passband.
+    TypeError
+        A binned spectrum was supplied.
+
+    Notes
+    -----
+    The weight is wavelength times throughput for photon-counting
+    responses and the tabulated response for energy or preweighted
+    curves. See :doc:`/user_guide/photometry` for calibration examples.
     """
     if isinstance(spec, BinnedSpectrum):
         raise TypeError("Use the sampled spectrum before binning for synthetic photometry")
@@ -397,10 +482,12 @@ def mag_to_flux(mag, filt, mag_err=0):
 
     Parameters
     ----------
-    mag, mag_err : float
-        Pogson magnitude and its Gaussian standard deviation (magnitudes).
+    mag : float
+        Pogson magnitude in the filter's selected system.
     filt : Filter
         Filter with the selected Vega, AB or ST Pogson calibration.
+    mag_err : float, optional
+        Gaussian standard deviation in magnitudes (default 0).
 
     Returns
     -------

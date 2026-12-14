@@ -45,8 +45,9 @@ exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 templates_path = ["_templates"]
 autosummary_generate = True
 autodoc_typehints = "description"
-# Grid constructors document their parameters in __init__.
-autoclass_content = "both"
+# The class already heads each group in the page navigation.
+toc_object_entries_show_parents = "hide"
+autodoc_member_order = "bysource"
 
 # Notebook kernels inherit the tutorial-only SVO snapshots during the build.
 os.environ["SPECLIB_LIBRARY_PATH"] = str(Path(__file__).parent.resolve() / "tutorials/_data")

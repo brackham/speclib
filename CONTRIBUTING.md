@@ -40,11 +40,22 @@ reference calculations, and accuracy limits for the longer diagnostics.
 Build the documentation with warnings treated as errors:
 
 ```bash
-poetry run sphinx-build -b html -W --keep-going docs docs/_build/html
+poetry run sphinx-build -E -b html -W --keep-going \
+    -D nb_execution_mode=force docs docs/_build/html
 poetry run sphinx-build -b linkcheck docs docs/_build/linkcheck
 ```
 
 Open `docs/_build/html/index.html` to review the result. The HTML build executes the five offline tutorials. Link checking needs network access; mention unavailable external sites in your pull request.
+
+## Adding an instrument profile
+
+Start with the observing configuration and its wavelength coverage. A
+profile needs a resolving-power curve or a documented prescription for
+the spectral width, including enough wavelength range for convolution.
+Explain how the reference width relates to the adopted Gaussian FWHM.
+The [instrument conversion guide](https://github.com/brackham/speclib/blob/main/scripts/instruments/README.md)
+describes the source records, checksums, conversion scripts and tests
+that make the tables reproducible.
 
 ## Pull requests
 

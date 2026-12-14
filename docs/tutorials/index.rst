@@ -2,8 +2,9 @@ Tutorials and examples
 ======================
 
 Download a notebook to run it in Jupyter, or read it online. All five use
-synthetic spectra. The two photometry examples download SVO profiles on first
-use unless the snapshots are already in your library cache.
+synthetic spectra. The quickstart and photometry notebooks download SVO
+profiles on first use unless the snapshots are already in your library
+cache.
 See :doc:`../installation` for the local environment.
 
 .. list-table:: Notebook downloads
@@ -13,7 +14,7 @@ See :doc:`../installation` for the local environment.
      - What it demonstrates
      - Download
    * - :doc:`Quickstart <quickstart>`
-     - Create, inspect, broaden, resample, filter, and plot a spectrum.
+     - Measure how broadening and detector sampling change a line depth.
      - :download:`quickstart.ipynb <quickstart.ipynb>`
    * - :doc:`Spectral grids <spectral_grids>`
      - Load a synthetic grid and compare nearest and interpolated spectra.
@@ -23,7 +24,7 @@ See :doc:`../installation` for the local environment.
        wavelength-dependent resolving power.
      - :download:`spectral_resolution.ipynb <spectral_resolution.ipynb>`
    * - :doc:`Instrument profiles <instrument_profiles>`
-     - Apply offline NIRSpec resolution curves, choose sampling, and respect detector coverage.
+     - Match HST and JWST modes, handle detector gaps and mask unsupported bins.
      - :download:`instrument_profiles.ipynb <instrument_profiles.ipynb>`
    * - :doc:`Synthetic photometry <synthetic_photometry>`
      - Apply SVO filters, build an SED, and convert magnitude to flux with
