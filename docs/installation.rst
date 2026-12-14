@@ -1,7 +1,12 @@
 Installation
 ============
 
-Use Python 3.11, 3.12, or 3.13 in a dedicated environment:
+Use Python 3.11, 3.12 or 3.13. These examples follow the development
+version on GitHub. The distribution name is ``astrospeclib`` and the Python
+import is ``speclib``. The unrelated PyPI package named ``speclib`` uses
+the same import name. Keep it in a separate environment.
+
+Create a virtual environment with your chosen Python version.
 
 .. code-block:: console
 
@@ -9,25 +14,37 @@ Use Python 3.11, 3.12, or 3.13 in a dedicated environment:
    source .venv/bin/activate
 
 On Windows PowerShell, activate it with ``.venv\Scripts\Activate.ps1``.
-Install the current development version from GitHub:
+Install from GitHub with Git and pip.
 
 .. code-block:: console
 
    python -m pip install git+https://github.com/brackham/speclib.git@main
 
-After the first PyPI release, install with ``python -m pip install astrospeclib``.
-For a reproducible installation, pin the published version with
-``astrospeclib==<version>``. In either case, check your installation with:
+Check your installation, then try the :doc:`quickstart`.
 
 .. code-block:: console
 
    python -c "import speclib; print(speclib.__version__)"
 
+Choosing a version
+------------------
+
+For the published GitHub beta, use a fresh environment and install the tag.
+
+.. code-block:: console
+
+   python -m pip install git+https://github.com/brackham/speclib.git@v0.1.0b16
+
+The beta predates the API changes in :doc:`changelog`. After the first
+PyPI release, install with ``python -m pip install astrospeclib`` or pin
+the published version with ``astrospeclib==<version>``.
+
 Use the Read the Docs version selector to open the documentation for your
 release tag. The ``latest`` documentation follows development on ``main``.
 
 To update a development installation at the same package version, rerun the
-GitHub install command with ``--force-reinstall``. For a local checkout, run ``python -m pip install .`` from the repository root
+GitHub install command with ``--force-reinstall``. For a local checkout,
+run ``python -m pip install .`` from the repository root
 (or ``python -m pip install -e .`` for an editable installation).
 See :doc:`contributing` for development with Poetry. To run the tutorials
 locally, also install Matplotlib and Jupyter with
@@ -50,17 +67,21 @@ Remove both distributions if present, then reinstall from the desired source:
    python -m pip uninstall speclib astrospeclib
    python -m pip install git+https://github.com/brackham/speclib.git@main
    python -m pip check
-   python -c "import speclib; from importlib.metadata import version; assert speclib.__version__ == version('astrospeclib')"
+   python -c "import speclib; print(speclib.__version__)"
+   python -m pip show astrospeclib
+
+Check that the two version numbers agree.
 
 For a Poetry checkout, run ``poetry run python -m pip uninstall speclib astrospeclib``
 in the project environment, followed by ``poetry install``. Restart any running
 notebook kernels. Update dependency lists and lock files that referenced the
 GitHub beta under its old distribution name.
 
-The unrelated `PyPI speclib project <https://pypi.org/project/speclib/>`_
-also installs an importable package called ``speclib``. Keep that project in
-a separate environment. If both were installed together, uninstalling either
-one can remove files used by the other.
+If the `other PyPI project <https://pypi.org/project/speclib/>`_ and
+``astrospeclib`` were installed together, uninstalling either can remove
+shared files. Reinstall the desired package in a clean environment.
+
+.. _library-cache:
 
 Spectral libraries and filter snapshots
 ---------------------------------------
@@ -72,24 +93,20 @@ on another volume, set the environment variable before importing ``speclib``:
 
 .. code-block:: console
 
-   export SPECLIB_LIBRARY_PATH=/data/stellar-models
+   export SPECLIB_LIBRARY_PATH="$HOME/stellar-models"
 
 For the current Python process, the equivalent configuration is:
 
 .. code-block:: python
 
+   from pathlib import Path
    from speclib.utils import set_library_root
 
-   set_library_root("/data/stellar-models")
+   print(set_library_root(Path.home() / "stellar-models"))
 
 Calling ``set_library_root(None)`` restores selection from the environment
 variable or default path. The selected path is returned by
 :func:`speclib.utils.get_library_root`.
 
-Downloads range from small individual files to archives of several gigabytes.
-The :doc:`model-library reference <models/index>` lists download sizes, cache
-behavior, and prefetch helpers for each library.
-
-Photometric filters use Astroquery to download an SVO profile and calibration
-on first use. Validated snapshots live under ``filters/svo/`` in the same library
-root. See :doc:`user_guide/photometry` for offline reuse and refresh.
+See :doc:`user_guide/model_libraries` for preparing a model cache and
+:doc:`user_guide/photometry` for saving and reusing SVO filter snapshots.

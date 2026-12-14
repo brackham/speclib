@@ -48,10 +48,9 @@ def write_tables(directory):
 def _write_phase2_tables(output):
     modes = ['.. list-table:: STIS, WFC3 and SOSS (vacuum micrometers)',
              '   :header-rows: 1', '', '   * - Profile identifier',
-             '     - Configuration', '     - Valid interval', '     - Extended interval',
-             '     - Quality',
-             '     - Coverage authority']
-    sources = ['.. list-table:: Phase 2 resolution prescriptions',
+             '     - Configuration', '     - Valid interval (source)',
+             '     - Extended interval', '     - Quality']
+    sources = ['.. list-table:: STIS, WFC3 and SOSS resolution prescriptions',
                '   :header-rows: 1', '', '   * - Bundled curve',
                '     - Resolution source', '     - Adopted prescription']
     widths = ['.. list-table:: STIS model LSF half-height checks (52X2)',
@@ -66,9 +65,10 @@ def _write_phase2_tables(output):
         coverage = '; '.join(f'{a:g}–{b:g}' for a, b in profile.valid_intervals.value)
         extended = ('; '.join(f'{a:g}–{b:g}' for a, b in profile.extended_intervals.value)
                     if profile.extended_intervals is not None else '—')
-        modes += [f'   * - ``{mode}``', f'     - {profile.configuration}',
-                  f'     - {coverage}', f'     - {extended}', f'     - {profile.quality}',
-                  f'     - `Reference <{profile.coverage_source_url}>`__']
+        configuration = profile.configuration.replace('/', ' / ')
+        modes += [f'   * - ``{mode}``', f'     - {configuration}',
+                  f'     - `{coverage} <{profile.coverage_source_url}>`__',
+                  f'     - {extended}', f'     - {profile.quality}']
         if 'lsf_sources' in record:
             links = '; '.join(f'`{s["filename"]} <{s["url"]}>`__'
                               for s in record['lsf_sources'])
@@ -105,7 +105,7 @@ def _write_nircam_tables(output):
     modes = ['.. list-table:: NIRCam Module A Grism R time series (vacuum micrometers)',
              '   :header-rows: 1', '', '   * - Canonical profile identifier',
              '     - Filter', '     - Filter 5% interval',
-             '     - Speclib output interval', '     - Coverage source']
+             '     - Output interval', '     - Coverage source']
     sources = ['.. list-table:: NIRCam nominal resolving-power prescription',
                '   :header-rows: 1', '', '   * - Shared curve',
                '     - Original prescription', '     - Wavelength support']

@@ -370,7 +370,10 @@ _MPS_ATLAS_FLUX_MEMBER_RE = re.compile(
 
 
 def get_library_root() -> Path:
-    """Return the directory where spectral libraries are cached."""
+    """Return the base path for stellar libraries and SVO snapshots.
+
+    A process override takes precedence over ``SPECLIB_LIBRARY_PATH``
+    and then the default ``~/.speclib/libraries``."""
     if _LIBRARY_ROOT is not None:
         return _LIBRARY_ROOT
     env = os.environ.get(LIBRARY_ENVVAR)
@@ -380,7 +383,7 @@ def get_library_root() -> Path:
 
 
 def set_library_root(path: str | Path | None) -> Path:
-    """Set a custom cache directory for spectral libraries.
+    """Set the cache directory for this process and return the selected path.
 
     Passing ``None`` clears any previously set value and reverts to using the
     environment variable or default location.
@@ -590,11 +593,29 @@ def download_newera_file(
     teff, logg, metallicity=UNSET, alpha_scale=UNSET, cache_dir=None, verbose=False,
     *, mh=UNSET
 ):
-    """Download one native NewEra [M/H] tuple, without abundance conversion.
+    """Fetch a single native NewEra HSR model.
 
-    ``metallicity`` is canonical; ``mh`` is its native alias.
-    Supply exactly one coordinate form and an explicit ``alpha_scale``.
-    Existing positional order is retained.
+    Parameters
+    ----------
+    teff : float
+        Effective temperature in kelvin.
+    logg : float
+        Log g in cgs.
+    metallicity : float
+        Native [M/H] in dex.
+    alpha_scale : float
+        Required [alpha/Fe] in dex.
+    cache_dir : path-like, optional
+        HSR folder. Defaults to ``newera`` under the library root.
+    verbose : bool, optional
+        Print the URL when fetching a missing file.
+    mh : float, optional
+        Alternative to ``metallicity``.
+
+    Returns
+    -------
+    pathlib.Path
+        Cached HDF5 file. An unlisted combination raises ``FileNotFoundError``.
     """
     if alpha_scale is UNSET:
         raise TypeError("Missing required argument: alpha_scale")
@@ -1040,7 +1061,12 @@ def load_smitha2025_spectrum(
     *,
     library_root: str | Path | None = None,
 ) -> tuple[u.Quantity, u.Quantity, dict]:
-    """Load one exact Smitha et al. (2025) surface-component spectrum."""
+    """Read a discrete stellar type and component.
+
+    Selections follow :meth:`speclib.Spectrum.from_smitha2025`. The optional
+    ``library_root`` overrides the cache root. Returns wavelength in Å,
+    surface flux density in erg s⁻¹ cm⁻² Å⁻¹ and a metadata dictionary.
+    """
 
     stellar_type = _normalize_smitha2025_stellar_type(stellar_type)
     component = _normalize_smitha2025_component(component)
@@ -1331,7 +1357,13 @@ def load_kostogryz2026_intensities(
     *,
     library_root: str | Path | None = None,
 ) -> tuple[u.Quantity, u.Quantity, np.ndarray, dict]:
-    """Load all native-mu intensities for one exact Kostogryz model state."""
+    """Load one model, native [M/H] and magnetic state.
+
+    Selections and cache location follow
+    :meth:`speclib.SpecificIntensityGrid.from_library`. Returns wavelength
+    in Å, an (n_mu, n_wavelength) intensity quantity in erg s⁻¹ cm⁻² sr⁻¹ Å⁻¹,
+    the dimensionless viewing cosines and a metadata dictionary.
+    """
 
     import h5py
 
@@ -1591,7 +1623,13 @@ def load_mps_atlas_model_list(
     library_root: str | Path | None = None,
     cache_dir: str | Path | None = None,
 ) -> dict:
-    """Index exact disk-integrated models in one MPS-ATLAS set archive."""
+    """Index one MPS-ATLAS archive (``"set1"`` or ``"set2"``).
+
+    Use ``library_root`` for a custom base directory or ``cache_dir`` for an
+    existing set directory. The returned dictionary contains the available
+    axes, a ``combinations`` array and an ``entries`` mapping from (temperature
+    in K, log g in cgs, [M/H]) to archive member names.
+    """
 
     model_set = normalize_mps_atlas_set(model_set)
     if cache_dir is None:
@@ -1801,10 +1839,27 @@ def load_mps_atlas_spectrum(
     library_root: str | Path | None = None,
     mh=UNSET,
 ) -> tuple[u.Quantity, u.Quantity]:
-    """Load one exact disk-integrated MPS-ATLAS surface spectrum at native [M/H].
+    """Load one exact MPS-ATLAS model without interpolation.
 
-    ``metallicity`` is canonical and ``mh`` is its native alias.
-    Supply one form; no abundance conversion is made.
+    Parameters
+    ----------
+    teff : float
+        Effective temperature in kelvin.
+    logg : float
+        Log g in cgs.
+    metallicity : float
+        Native [M/H] in dex.
+    model_set : {"set1", "set2"}, optional
+        Abundance and convection set, default ``"set1"``.
+    library_root : path-like, optional
+        Base model-cache directory.
+    mh : float, optional
+        Alternative to ``metallicity``.
+
+    Returns
+    -------
+    wavelength, flux : astropy.units.Quantity
+        Wavelength in nm and surface flux density in erg s⁻¹ cm⁻² Å⁻¹.
     """
 
     model_set = normalize_mps_atlas_set(model_set)
@@ -1964,7 +2019,14 @@ def load_sphinx_model_list(
     library_root: str | Path | None = None,
     cache_dir: str | Path | None = None,
 ) -> dict:
-    """Index the exact parameter combinations in an extracted SPHINX I V4 grid."""
+    """Index an extracted SPHINX I V4 library.
+
+    Use ``library_root`` for a custom base directory or ``cache_dir`` for the
+    extracted files. The returned dictionary contains the available axes,
+    a ``combinations`` array and an ``entries`` mapping from (temperature in K,
+    log g in cgs, [M/H], C/O) to file paths. Without extracted spectra,
+    run :func:`speclib.download_sphinx_grid` first.
+    """
 
     if cache_dir is None:
         root = get_library_root() if library_root is None else Path(library_root)
@@ -2018,11 +2080,27 @@ def load_sphinx_spectrum(
     library_root: str | Path | None = None,
     mh=UNSET,
 ) -> tuple[u.Quantity, u.Quantity]:
-    """Load one exact SPHINX I V4 model at native [M/H] with physical units.
+    """Load one exact SPHINX I V4 model without interpolation.
 
-    ``metallicity`` (or native ``mh``) selects [M/H], stored as ``logZ`` in
-    filenames. No abundance conversion is made.
-    Supply one coordinate form and an explicit ``co_ratio``.
+    Parameters
+    ----------
+    teff : float
+        Effective temperature in kelvin.
+    logg : float
+        Log g in cgs.
+    metallicity : float
+        Native [M/H] in dex.
+    co_ratio : float
+        Required elemental C/O number ratio.
+    library_root : path-like, optional
+        Base model-cache directory.
+    mh : float, optional
+        Alternative to ``metallicity``.
+
+    Returns
+    -------
+    wavelength, flux : astropy.units.Quantity
+        Wavelength in µm and flux density in W m⁻² m⁻¹, in file order.
     """
 
     metallicity = resolve_metallicity(metallicity, "sphinx-i", mh=mh)
@@ -2302,19 +2380,20 @@ def _phoenix_flux_url(ftp_url, filename):
 
 
 def download_phoenix_grid(overwrite=False):
-    """Download the declared PHOENIX grid into the configured cache.
+    """Download PHOENIX-ACES flux files into the configured cache.
 
     Parameters
     ----------
     overwrite : bool, optional
         Download every declared file even when a readable cached FITS file is
-        present. Missing upstream combinations are skipped.
+        present. By default, failed URL requests are skipped. With
+        ``overwrite=True``, transfer errors propagate.
 
     Notes
     -----
-    This is a bulk operation over the full parameter axes declared by
-    ``speclib``. Individual spectra are downloaded on demand by
-    :meth:`speclib.Spectrum.from_grid`, which is usually preferable.
+    This bulk operation covers the full parameter axes and returns
+    ``None``. Use :meth:`speclib.Spectrum.from_grid` to fetch the shared
+    wavelength file and individual spectra before going offline.
     """
     cache_dir = get_library_root() / "phoenix"
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -2384,7 +2463,9 @@ def download_newera_hsr_subset(
     -----
     Filters actual native tuples from the NewEra V3 inventory in FDR release
     3.5 (record 18108) and the additional-model catalog in record 17936.
-    Sparse special models are included. Downloads follow inventory URLs.
+    Ranges are inclusive. Sparse special models are included. Failed
+    transfers are skipped and reported only with ``verbose=True``.
+    Returns ``None``. Check the desired models before going offline.
     """
     metallicity_range = resolve_metallicity(
         metallicity_range, "newera-hsr", mh=mh_range,
@@ -2468,6 +2549,12 @@ def find_bounds(array, value):
 
 
 def interpolate(fluxes, xlims, x):
+    """Linearly interpolate two fluxes at coordinate ``x``.
+
+    Supply two values in ``fluxes`` and distinct corresponding coordinates
+    in ``xlims``. The result has the units of the input fluxes. Values of
+    ``x`` outside the interval extrapolate without a bounds check.
+    """
     y0, y1 = fluxes
     x0, x1 = xlims
     w1 = (x - x0) / (x1 - x0)
@@ -2478,7 +2565,7 @@ def interpolate(fluxes, xlims, x):
 
 def nearest(array, value):
     """
-    Return the nearst values in an array to a given value.
+    Return the nearest element of a one-dimensional array, taking the first tie.
     """
     array = np.array(array)
     idx = np.argmin(np.abs(array - value))
@@ -2494,7 +2581,13 @@ def _flanking_vals(grid, value):
 
 
 def trilinear_interpolate(fluxes, grid_axes, query_point):
-    """Perform trilinear interpolation on a nested flux dictionary."""
+    """Interpolate a nested ``fluxes[teff][logg][metallicity]`` dictionary.
+
+    Supply three numeric axes and a query triple in the same order.
+    The result has the shape and units of the corner values. This
+    low-level helper clamps coordinates outside the axes to their
+    endpoints. Use :meth:`speclib.SpectralGrid.get_flux` for checked
+    bounds and explicit missing-corner errors."""
     teff_grid, logg_grid, metallicity_grid = grid_axes
     teff, logg, metallicity = query_point
 
@@ -2536,7 +2629,11 @@ class _UnavailableModel(ValueError):
 
 def load_flux_array(fname, cache_dir, ftp_url):
     """
-    Load a flux array.
+    Read a native PHOENIX-ACES FITS flux array without unit conversion.
+
+    Supply the FITS basename, cache directory and archive FTP root.
+    Missing files are fetched on demand. The result is a NumPy array in
+    erg s⁻¹ cm⁻² cm⁻¹, or ``None`` on an FTP 550 response.
     """
     cache_dir = Path(cache_dir)
     flux_local_path = cache_dir / fname
@@ -2681,8 +2778,7 @@ def load_newera_wavelength_array(
     grid_name : str, optional
         One of "newera-gaia", "newera-jwst", or "newera-lowres".
     library_root : str or Path, optional
-        Path to the base `.speclib/libraries/` directory.
-        Defaults to ~/.speclib/libraries/.
+        Base cache directory. Defaults to :func:`get_library_root`.
 
     Returns
     -------
@@ -2763,8 +2859,7 @@ def load_newera_flux_array(
     grid_name : str, optional
         One of "newera-gaia", "newera-jwst", or "newera-lowres".
     library_root : str or Path, optional
-        Path to the base `.speclib/libraries/` directory.
-        Defaults to ~/.speclib/libraries/.
+        Base cache directory. Defaults to :func:`get_library_root`.
 
     Returns
     -------
@@ -2812,7 +2907,10 @@ def vac2air(wl_vac):
     """
     Convert vacuum to air wavelength.
 
-    See http://www.astro.uu.se/valdwiki/Air-to-vacuum%20conversion.
+    Use the `VALD wavelength conversion
+    <https://www.astro.uu.se/valdwiki/Air-to-vacuum%20conversion>`_.
+    The result retains the input wavelength unit. This conversion changes
+    the coordinate only. It does not rescale a flux density.
 
     Parameters
     ----------
@@ -2848,11 +2946,14 @@ def air2vac(wl_air):
     """
     Convert air to vacuum wavelength.
 
-    See http://www.astro.uu.se/valdwiki/Air-to-vacuum%20conversion.
+    Use the `VALD wavelength conversion
+    <https://www.astro.uu.se/valdwiki/Air-to-vacuum%20conversion>`_.
+    The result retains the input wavelength unit. This conversion changes
+    the coordinate only. It does not rescale a flux density.
 
     Parameters
     ----------
-     wl_air : `~astropy.units.Quantity`
+    wl_air : `~astropy.units.Quantity`
         Air wavelength.
 
     Returns

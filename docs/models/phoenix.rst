@@ -23,7 +23,7 @@ dilution.
 Parameter axes exposed by speclib
 ---------------------------------
 
-The current selector declares:
+The selector uses the following axes.
 
 * :math:`T_\mathrm{eff}` = 2300--7000 K in 100 K steps and 7200--12000 K in
   200 K steps;
@@ -49,12 +49,9 @@ Access and cache behavior
 The wavelength file and requested spectrum are fetched from the Göttingen
 PHOENIX server when absent and cached under ``<library root>/phoenix``.
 Interpolated requests may fetch as many as eight corner spectra.
-``metallicity`` is native [Fe/H]; ``feh`` remains a warning-free native alias.
-Returned spectra record ``meta["metallicity"]`` and
-``meta["metallicity_type"] = "feh"``. No abundance conversion is performed.
-:func:`~speclib.download_phoenix_grid` loops over every combination declared
-above and skips files that cannot be retrieved. For individual models,
-``Spectrum.from_grid`` downloads files as needed.
+Use :func:`~speclib.download_phoenix_grid` only for a bulk download of
+flux files. Load a spectrum while online to cache the shared wavelength
+file as well.
 
 The filename convention is
 ``lteTTTTT-G.G±Z.Z.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits``; solar metallicity
@@ -70,5 +67,4 @@ interpolated during grid production. Missing corner files can prevent a
 source lines: the resolution methods assume negligible input widths and
 apply no deconvolution.
 
-For publication, cite Husser et al. (2013) as the underlying library in
-addition to :doc:`../citation`.
+For publication, cite Husser et al. (2013) along with the :doc:`software citation <../citation>`.

@@ -1,50 +1,41 @@
-Resampling, binning, and spectral resolution
-============================================
+Matching spectral resolution
+============================
 
-Use :meth:`speclib.Spectrum.resample` to change wavelength samples and
-:meth:`speclib.Spectrum.bin` to measure mean flux density in explicit
-intervals. The resolution methods below apply Gaussian broadening but retain
-the exact input samples; resample afterward when detector sampling is also
-required.
-
-Spectral resolution and resolving power describe different broadening laws.
-All three broadening operations return independent objects.
-
-Constant wavelength resolution
-------------------------------
-
-:meth:`speclib.Spectrum.set_spectral_resolution` applies a Gaussian whose
-full width at half maximum is constant in wavelength:
+Choose a Gaussian width in wavelength, a constant resolving power, or a
+sampled resolving-power curve. Apply each to the original high-resolution
+spectrum. All three give a nominal FWHM of 5 Å at 1 µm.
 
 .. code-block:: python
 
    import astropy.units as u
+   from speclib import Spectrum
 
-   broadened = spectrum.set_spectral_resolution(5 * u.AA)
+   star = Spectrum.from_grid(
+       4000, 4.5, metallicity=0.0, model_grid="phoenix-aces",
+       wl_min=0.98 * u.um, wl_max=1.02 * u.um,
+   )
+   fixed_width = star.set_spectral_resolution(5 * u.AA)
+   fixed_r = star.set_spectral_resolving_power(2000)
+   curve_wave = [0.97, 1.0, 1.03] * u.um
+   curve_r = [1800, 2000, 2300]
+   variable_r = star.set_variable_resolving_power(curve_wave, curve_r)
 
-The resulting resolving power varies as
+Each result keeps the original wavelength samples. To match a detector,
+:doc:`resample or bin <spectra>` after broadening, or apply a bundled
+:doc:`instrument profile <instrument_profiles>`. The
+:doc:`resolution notebook <../tutorials/spectral_resolution>` compares
+the resulting line shapes and integrated fluxes.
 
-.. math::
+Constant width and constant resolving power
+-------------------------------------------
 
-   R(\lambda) = \frac{\lambda}{\Delta\lambda}.
+With :meth:`~speclib.Spectrum.set_spectral_resolution` the full width at
+half maximum (FWHM) stays at 5 Å. With
+:meth:`~speclib.Spectrum.set_spectral_resolving_power` the width scales as
+:math:`\Delta\lambda=\lambda/R`, from 4.9 to 5.1 Å in this example.
 
-Constant resolving power
-------------------------
-
-:meth:`speclib.Spectrum.set_spectral_resolving_power` applies constant
-resolving power:
-
-.. code-block:: python
-
-   broadened = spectrum.set_spectral_resolving_power(2700)
-
-The Gaussian width therefore varies as
-
-.. math::
-
-   \Delta\lambda(\lambda) = \frac{\lambda}{R}.
-
-The convolution is evaluated on a temporary uniform log-wavelength grid. Since
+For constant resolving power the convolution uses a uniform grid in log
+wavelength. Since
 
 .. math::
 
@@ -58,34 +49,23 @@ returned interval.
 
 The stationary Gaussian is applied to flux per logarithmic wavelength
 interval. When expressed as :math:`F_\lambda`, an isolated feature therefore
-has a log-normal-like profile with slight asymmetry in linear wavelength. This convention is intended primarily for ordinary
-astronomical resolving powers, where the distinction is small.
+is slightly asymmetric in linear wavelength. The effect is small at
+ordinary astronomical resolving powers.
 
 Variable resolving power
 ------------------------
 
-:meth:`speclib.Spectrum.set_variable_resolving_power` accepts sampled
-wavelength and resolving-power arrays and linearly interpolates
-:math:`R(\lambda)` between them:
-
-.. code-block:: python
-
-   curve_wavelength = [0.6, 1.0, 2.0, 5.3] * u.um
-   curve_resolving_power = [30, 100, 200, 300]
-   broadened = spectrum.set_variable_resolving_power(
-       curve_wavelength,
-       curve_resolving_power,
-   )
-
+:meth:`~speclib.Spectrum.set_variable_resolving_power` linearly
+interpolates :math:`R(\lambda)` between the supplied wavelengths.
 The sampled curve must cover the full input wavelength range.
 :math:`R(\lambda)` should vary smoothly across a local resolution element.
 Rapid changes in the line-spread function require a calibrated
 wavelength-dependent LSF.
 
 Each input wavelength contributes a source-centered Gaussian with its local
-resolving power. This conserves wavelength-integrated flux and uses the same
-log-wavelength and flux conventions as constant resolving power. A constant
-sampled curve reproduces
+resolving power. The normalized kernels use the same log-wavelength and
+flux conventions as constant resolving power. A constant sampled curve
+reproduces
 :meth:`~speclib.Spectrum.set_spectral_resolving_power` within numerical
 tolerance.
 
@@ -115,7 +95,7 @@ sampled reference. Integrating those sampled outputs into detector bins gave
 errors up to 0.37% against exact Gaussian bin integrals. At high dispersion,
 check convergence of the detector-bin flux as well as the native line profile.
 
-If a plan needs too much work or memory, speclib tries 40 and then 20 cells
+If the calculation exceeds resource limits, ``speclib`` tries 40 and then 20 cells
 per FWHM. A warning gives the selected density. For precision fitting, a
 narrower wavelength window with real source coverage on both sides can allow
 the finer grid. Plans exceeding the limits at every density raise
@@ -123,11 +103,13 @@ the finer grid. Plans exceeding the limits at every density raise
 `validation report <https://github.com/brackham/speclib/blob/main/development/convolution-accuracy.md>`_
 gives the line-shape, detector-bin and stellar-fit results at each density.
 
-Edges, flux, and ancillary state
---------------------------------
+Edges, masks and uncertainties
+-------------------------------
 
-Constant-width convolution extends the endpoint value beyond each boundary.
-Variable-width kernels are truncated and renormalized at the returned
+Constant-width convolution extends the endpoint density beyond each
+boundary. For constant resolving power the extended density is
+:math:`\lambda F_\lambda`.
+Variable resolving-power kernels are truncated and renormalized at the returned
 wavelength limits. These boundary treatments alter the line-spread function
 near the endpoints, where line widths, centroids, and integrated flux can
 differ from their interior behavior.
@@ -143,20 +125,21 @@ wavelength-dependent non-Gaussian profiles are not supported.
 Spectral grids
 --------------
 
-:class:`speclib.SpectralGrid` provides the same three methods. They return new
-grid objects without reloading model spectra or modifying the originals:
+The same three methods return independent :class:`~speclib.SpectralGrid`
+objects without reloading models. For example, use the curve above for
+a narrow temperature grid.
 
 .. code-block:: python
 
-   low_resolution_grid = grid.set_spectral_resolution(5 * u.AA)
-   constant_r_grid = grid.set_spectral_resolving_power(2700)
-   variable_r_grid = grid.set_variable_resolving_power(
-       curve_wavelength,
-       curve_resolving_power,
+   from speclib import SpectralGrid
+
+   grid = SpectralGrid(
+       (4000, 4100), (4.5, 4.5), (0, 0), model_grid="phoenix-aces",
+       wl_min=0.98 * u.um, wl_max=1.02 * u.um,
    )
+   matched = grid.set_variable_resolving_power(curve_wave, curve_r)
 
-The equivalent constructor options are ``spectral_resolution`` and
-``spectral_resolving_power``. Only one may be supplied at a time.
-
-The :doc:`../tutorials/spectral_resolution` notebook shows all three modes and
-plots their effects on isolated features.
+The constructor accepts either ``spectral_resolution`` or
+``spectral_resolving_power``. If you also supply ``wavelength``, the
+constructor resamples **before** convolution. Retain the native samples
+when they are needed to resolve the input lines.

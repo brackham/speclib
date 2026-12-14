@@ -1,8 +1,7 @@
 :orphan:
 
-Usage (legacy location)
-=======================
+Using speclib
+=============
 
-The material formerly maintained here has been preserved and reorganized in
-the :doc:`user_guide/index`. See :doc:`user_guide/resolution` for the complete
-discussion of spectral resolution.
+Start with the :doc:`quickstart`, browse the :doc:`user_guide/index` or
+jump to :doc:`user_guide/resolution`.
