@@ -98,8 +98,8 @@ Download and cache behavior
 
 Edmond distributes one archive per set.
 The first request for a set therefore downloads about 9.5 GB. Check available
-space and choose the :ref:`library-cache` before loading. To prepare
-Set 2 in advance, call :func:`~speclib.download_mps_atlas_grid` with
+space and choose the :ref:`cache location <library-cache>` before loading.
+To prepare Set 2 in advance, call :func:`~speclib.download_mps_atlas_grid` with
 ``"set2"``.
 
 Archives are checked against v3 sizes and published MD5 hashes, and cached as

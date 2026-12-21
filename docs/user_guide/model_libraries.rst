@@ -72,23 +72,40 @@ For :doc:`specific intensities <specific_intensities>` choose a model,
 [M/H], magnetic state and disk position. Both libraries offer discrete
 simulations.
 
+.. _library-cache:
+
+Model cache
+-----------
+
+The first time you load the PHOENIX-ACES spectrum above, Speclib downloads
+the model and its wavelength grid. It saves both files on your computer
+so you can use them again offline.
+
+By default, Speclib stores downloaded models and :doc:`SVO filter snapshots
+<photometry>` in ``~/.speclib/libraries``. The call to
+:func:`~speclib.utils.get_library_root` in the example shows you which
+directory Speclib is using. If you’d prefer to store the data elsewhere,
+set the environment variable ``SPECLIB_LIBRARY_PATH`` to that directory
+before loading your first model.
+
+How much space you’ll need depends on the library. For PHOENIX-ACES and
+NewEra HSR, Speclib downloads individual models and keeps the full spectrum
+even if you request only a narrow wavelength range.
+
+For SPHINX II, the reduced NewEra products and MPS-ATLAS, the first
+request downloads a whole archive, so it’s worth checking the
+:doc:`download sizes <../models/index>` first. For SPHINX I, use
+:func:`~speclib.download_sphinx_grid` to download the archive in advance.
+
 Preparing for offline use
--------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Set the :ref:`cache location <library-cache>` before loading models.
-Run the intended selections once with network access, including off-grid
-queries that need several interpolation corners. Repeat them offline from
-the same root. When moving to another machine, copy the library directories
+If you’ll be working offline, try your model selections while you’re still
+connected or use the :doc:`download helpers <../api/utilities>` to fetch
+the files in advance. Include any interpolated spectra you plan to use,
+since Speclib may need several neighboring models to calculate each one.
+To use the cache on another computer, copy the library directories along
 with their indices, archives and wavelength files.
-
-* PHOENIX-ACES and NewEra HSR fetch individual files. A wavelength cut
-  reduces the returned spectrum but the full file is cached.
-* Run :func:`~speclib.download_sphinx_grid` before loading SPHINX I.
-  SPHINX II, reduced NewEra products and MPS-ATLAS fetch whole archives
-  on first use. Check the :doc:`archive sizes <../models/index>` before
-  choosing a product.
-* The :doc:`download helpers <../api/utilities>` can prepare models in
-  advance. :doc:`SVO filter snapshots <photometry>` use the same root.
 
 Migrating earlier scripts
 -------------------------

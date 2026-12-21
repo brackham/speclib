@@ -27,7 +27,7 @@ Or install the latest development version from `main`:
 python -m pip install git+https://github.com/brackham/speclib.git@main
 ```
 
-When moving from a GitHub beta to the renamed distribution, use a fresh environment or remove the old beta before installation. See the [installation guide](https://speclib.readthedocs.io/en/latest/installation.html) for migration and cache reuse.
+When moving from a GitHub beta to the renamed distribution, use a fresh environment or remove the old beta before [installing Speclib](https://speclib.readthedocs.io/en/latest/installation.html). You can [reuse your cached models](https://speclib.readthedocs.io/en/latest/user_guide/model_libraries.html#library-cache) in the new environment.
 
 ## Documentation
 

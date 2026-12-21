@@ -157,7 +157,7 @@ Reproduce an observation offline
 
 First use downloads a snapshot for the exact filter and magnitude system.
 Subsequent construction reads the validated copy under ``filters/svo/``
-in the :doc:`configured library root <../installation>`. Discovery and
+in the :ref:`configured library root <library-cache>`. Discovery and
 uncached calibrations need service access. To reproduce a result on another
 machine, copy the snapshots with their original filenames. Here we reopen
 the J snapshot in a separate cache.
