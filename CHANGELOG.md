@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `select_wavelength()` returns an unmasked spectrum once it removes every
+  sample that `on_invalid="nan"` marked as unsupported. Convolution, instrument
+  matching, resampling and binning previously rejected the cropped spectrum.
 - Interrupted PHOENIX and NewEra file downloads preserve the previous cached
   file and can be retried. PHOENIX-ACES FTP URLs work on Windows. (#122)
 - Wavelength regularization respects equivalent units and descending input.

@@ -2285,10 +2285,14 @@ class Spectrum(SpecutilsSpectrum):
             metadata["valid_intervals"] = clipped_intervals(
                 self.valid_intervals, wl_min, wl_max, self.wavelength[selected]
             )
+        mask = None if self.mask is None else self.mask[selected].copy()
+        # Once cropped to supported samples, a coverage-only mask flags nothing.
+        if mask is not None and not np.any(mask) and not _has_user_mask(self):
+            mask = None
         return type(self)(
             spectral_axis=self.wavelength[selected],
             flux=self.flux[selected],
-            mask=None if self.mask is None else self.mask[selected].copy(),
+            mask=mask,
             uncertainty=None if self.uncertainty is None else copy.deepcopy(self.uncertainty[selected]),
             meta=metadata,
         )

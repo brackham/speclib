@@ -164,6 +164,33 @@ def test_partial_coverage_intersects_detector_intervals():
         outside.redden(av=1., on_invalid="nan")
 
 
+def test_cropping_unsupported_samples_restores_instrument_matching():
+    wave = np.geomspace(.05, 5., 20001) * u.um
+    flux = (1 + .2 * np.sin(300 * np.log(wave.value))) * FLAM
+    spec = Spectrum(spectral_axis=wave, flux=flux)
+    limits = (.5 * u.um, 3. * u.um)
+    centers = np.linspace(1.36, 1.44, 41) * u.um
+    with pytest.warns(UserWarning, match="G23"):
+        dusty = spec.redden(av=1., on_invalid="nan")
+    with pytest.raises(ValueError, match="select the supported samples"):
+        dusty.observed_by("jwst/niriss/soss/order1", wavelength=centers)
+    actual = dusty.select_wavelength(*limits).observed_by("jwst/niriss/soss/order1", wavelength=centers)
+    expected = spec.select_wavelength(*limits).redden(av=1.).observed_by(
+        "jwst/niriss/soss/order1", wavelength=centers)
+    np.testing.assert_allclose(actual.flux, expected.flux, rtol=1e-12)
+
+    # Remaining unsupported samples stay masked, and so does a user's own mask.
+    partial = dusty.select_wavelength(wave[0], limits[1])
+    np.testing.assert_array_equal(partial.mask, np.isnan(partial.flux))
+    assert partial.mask.any()
+    spec.mask = wave == wave[15000]
+    with pytest.warns(UserWarning, match="G23"):
+        masked = spec.redden(av=1., on_invalid="nan").select_wavelength(*limits)
+    assert masked.mask.sum() == 1
+    with pytest.raises(NotImplementedError, match="masked"):
+        masked.observed_by("jwst/niriss/soss/order1", wavelength=centers)
+
+
 def test_shared_grid_curve_and_interpolation(monkeypatch):
     spec = Spectrum(spectral_axis=[.08, .2, .45, .8, 1.2] * u.um, flux=np.arange(5.) * FLAM)
     grid = make_grid(spec, spec.flux[::-1])
