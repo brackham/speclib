@@ -1,7 +1,7 @@
 Spectral grids
 ==============
 
-Load a parameter range once for repeated interpolation:
+Load a parameter range once for repeated retrieval:
 
 .. code-block:: python
 
@@ -30,10 +30,10 @@ wavelength, flux, and metadata, including any instrument provenance and
 coverage. ``get_flux()`` returns only a one-dimensional Astropy quantity
 aligned with ``grid.wavelength``.
 
-Both interpolate by default. Use ``interpolate=False`` for the nearest
-loaded model. Retrieval warns if that model's parameters differ from the
-request. Missing corners and boundary behavior depend on the library; see
-:doc:`interpolation`.
+Both return the nearest loaded model by default. The first time its parameters
+differ from the request, the grid emits a ``UserWarning``. Use
+``interpolate=True`` to interpolate between models. Missing corners and boundary
+behavior depend on the library; see :doc:`interpolation`.
 
 Partially supported instrument output
 -------------------------------------

@@ -141,7 +141,7 @@ High-level loading triggers the same acquisition automatically:
        model_grid="mps-atlas-set2",
    )
 
-An exact request returns its archive member. With ``interpolate=False``, an
+An exact request returns its archive member. By default, an
 off-grid request selects the nearest actual combination in the selected set,
 with distances scaled by the typical step of each axis. With
 ``interpolate=True``, interpolation is trilinear in Teff, log g, and [M/H]

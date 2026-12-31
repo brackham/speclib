@@ -113,14 +113,14 @@ def test_removed_selector_and_historical_cache(native_library, monkeypatch):
     monkeypatch.setattr(utils, "download_file", unexpected_download)
     monkeypatch.setattr(utils.pooch, "retrieve", unexpected_download)
     point = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
-    canonical = Spectrum.from_grid(*point, **kwargs)
+    canonical = Spectrum.from_grid(*point, interpolate=True, **kwargs)
     with pytest.raises(ValueError, match=f"'{old}'.*'{selector}'"):
         Spectrum.from_grid(*point, **dict(kwargs, model_grid=old))
     assert canonical.meta["source_library"] == selector
     if selector == "phoenix-aces":
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
-            default = Spectrum.from_grid(*point)
+            default = Spectrum.from_grid(*point, interpolate=True)
         assert default.meta == canonical.meta
         np.testing.assert_array_equal(default.flux, canonical.flux)
 
@@ -147,13 +147,13 @@ def test_native_aliases_preserve_model_plane_and_interpolation(native_library):
     midpoint = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
     lower = Spectrum.from_grid(teffs[0], loggs[0], metallicities[0], **kwargs).flux
     expected = lower * 4.5
-    interpolated = Spectrum.from_grid(*midpoint, **kwargs)
+    interpolated = Spectrum.from_grid(*midpoint, interpolate=True, **kwargs)
     np.testing.assert_allclose(interpolated.flux, expected)
     assert interpolated.meta["metallicity"] == midpoint[2]
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
         alias = Spectrum.from_grid(
-            midpoint[0], midpoint[1], **{native: midpoint[2]}, **kwargs
+            midpoint[0], midpoint[1], **{native: midpoint[2]}, interpolate=True, **kwargs
         )
     assert not records
     np.testing.assert_array_equal(alias.flux, interpolated.flux)
@@ -161,7 +161,7 @@ def test_native_aliases_preserve_model_plane_and_interpolation(native_library):
     with pytest.warns(UserWarning, match=f"No {selector}.* model available at .*nearest"):
         nearest = Spectrum.from_grid(
             teffs[0], loggs[0], metallicity=metallicities[0] + 0.1 * np.ptp(metallicities),
-            interpolate=False, **kwargs,
+            **kwargs,
         )
     assert nearest.meta["metallicity"] == metallicities[0]
     np.testing.assert_array_equal(nearest.flux, lower)
@@ -183,13 +183,13 @@ def test_grid_bounds_and_native_retrieval(native_library, grid_class):
     np.testing.assert_array_equal(grid.metallicities, metallicities)
     get = "get_flux"
     query = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
-    result = getattr(grid, get)(query[0], query[1], metallicity=query[2])
-    np.testing.assert_array_equal(result, getattr(grid, get)(*query))
+    result = getattr(grid, get)(query[0], query[1], metallicity=query[2], interpolate=True)
+    np.testing.assert_array_equal(result, getattr(grid, get)(*query, interpolate=True))
     lower = getattr(grid, get)(teffs[0], loggs[0], metallicity=metallicities[0])
     np.testing.assert_allclose(result, lower * 4.5)
     native = "feh" if selector == "phoenix-aces" else "mh"
     np.testing.assert_array_equal(
-        result, getattr(grid, get)(query[0], query[1], **{native: query[2]})
+        result, getattr(grid, get)(query[0], query[1], **{native: query[2]}, interpolate=True)
     )
     for removed in ("feh_bds", "fehs", "grid_fehs"):
         with pytest.raises(AttributeError, match=removed):
@@ -205,7 +205,7 @@ def test_grid_bounds_and_native_retrieval(native_library, grid_class):
             getattr(grid, get)(query[0], query[1], mh=query[2])
     if native == "mh":
         mh_grid = grid_class(teffs, loggs, mh_bds=metallicities, **kwargs)
-        np.testing.assert_array_equal(result, getattr(mh_grid, get)(*query))
+        np.testing.assert_array_equal(result, getattr(mh_grid, get)(*query, interpolate=True))
 
 
 @pytest.mark.parametrize("keywords", (
@@ -442,12 +442,12 @@ def test_sed_and_metadata_transformations(native_library):
         assert grid.filter_provenance == sed.filter_provenance
         query = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
         np.testing.assert_array_equal(
-            grid.get_flux(query[0], query[1], metallicity=query[2]),
-            grid.get_flux(query[0], query[1], feh=query[2]),
+            grid.get_flux(query[0], query[1], metallicity=query[2], interpolate=True),
+            grid.get_flux(query[0], query[1], feh=query[2], interpolate=True),
         )
         assert grid.model_grid == grid.meta["source_library"] == "phoenix-aces"
         with pytest.warns(UserWarning, match="No phoenix-aces model available at .*nearest"):
-            nearest = grid.get_flux(*query, interpolate=False)
+            nearest = grid.get_flux(*query)
         native = grid.get_flux(teffs[0], loggs[0], metallicities[0])
         np.testing.assert_array_equal(nearest, native)
         nearest[:] = 0 * nearest.unit
@@ -601,11 +601,12 @@ def test_legacy_spectrum_preserves_feh_defaults_and_interpolation(legacy_library
     np.testing.assert_array_equal(default.flux, explicit_zero.flux)
     lower = Spectrum.from_grid(teffs[0], loggs[0], metallicities[0], model_grid=selector)
     midpoint = Spectrum.from_grid(np.mean(teffs), np.mean(loggs),
-                                  feh=np.mean(metallicities), model_grid=selector)
+                                  feh=np.mean(metallicities), model_grid=selector,
+                                  interpolate=True)
     np.testing.assert_allclose(midpoint.flux, lower.flux * (4.5 if len(metallicities) == 2 else 2.5))
     with pytest.warns(UserWarning, match=f"No {selector} model available at .*nearest"):
         nearest = Spectrum.from_grid(np.mean(teffs), np.mean(loggs), feh=np.mean(metallicities),
-                                     model_grid=selector, interpolate=False)
+                                     model_grid=selector)
     np.testing.assert_array_equal(nearest.flux, lower.flux)
     assert nearest.meta["metallicity"] == metallicities[0]
     assert midpoint.meta["source_library"] == selector
@@ -630,9 +631,9 @@ def test_legacy_grid_preserves_feh_retrieval_without_native_metadata(
     query = (np.mean(teffs), np.mean(loggs), np.mean(metallicities))
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        legacy = getattr(grid, method)(query[0], query[1], feh=query[2])
+        legacy = getattr(grid, method)(query[0], query[1], feh=query[2], interpolate=True)
     assert not records
-    np.testing.assert_array_equal(legacy, getattr(grid, method)(*query))
+    np.testing.assert_array_equal(legacy, getattr(grid, method)(*query, interpolate=True))
     lower = getattr(grid, method)(teffs[0], loggs[0], metallicities[0])
     np.testing.assert_allclose(legacy, lower * (4.5 if len(metallicities) == 2 else 2.5))
 

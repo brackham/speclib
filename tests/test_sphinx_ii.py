@@ -206,7 +206,7 @@ def test_sparse_grids_seds_and_resolution(archives, j_filter):
     for retrieve in (lambda *p, **k: Spectrum.from_grid(*p, **GRAY, **k),
                      grid.get_spectrum, binned.get_flux):
         with pytest.raises(ValueError, match="corner"):
-            retrieve(2750, 4.75, .125)
+            retrieve(2750, 4.75, .125, interpolate=True)
     for options in ({"co_ratio": .9}, {"cloud_opacity": -32}):
         with pytest.raises(ValueError, match="Available"):
             Spectrum.from_grid(*POINT, **dict(GRAY, **options))
@@ -225,19 +225,19 @@ def test_sparse_grids_seds_and_resolution(archives, j_filter):
     np.testing.assert_allclose(grid_spec.flux, spec.flux)
     np.testing.assert_allclose(binned.get_flux(*point, interpolate=False), spec.bin(center, width).flux)
 
-    full = Spectrum.from_grid(2650, 4.75, .125, **GRAY)
+    full = Spectrum.from_grid(2650, 4.75, .125, **GRAY, interpolate=True)
     assert len(full.meta["source_files"]) == 8
     np.testing.assert_allclose(full.flux.value, WAVE[::-1] * (40 - .5 + 4.75 + .125) * 1e-7)
 
     point = (2750, 4.5, .125)
-    spec = Spectrum.from_grid(*point, **GRAY)
-    grid_spec = grid.get_spectrum(*point)
+    spec = Spectrum.from_grid(*point, **GRAY, interpolate=True)
+    grid_spec = grid.get_spectrum(*point, interpolate=True)
     assert len(spec.meta["source_files"]) == 4
     assert spec.meta["source_files"] == grid_spec.meta["source_files"]
     np.testing.assert_allclose(spec.flux.value, WAVE[::-1] * (40 + .5 + 4.5 + .125) * 1e-7)
     np.testing.assert_allclose(grid_spec.flux, spec.flux)
-    np.testing.assert_allclose(binned.get_flux(*point), spec.bin(center, width).flux)
-    sed = SED.from_grid(*point, filters=[j_filter], **GRAY)
+    np.testing.assert_allclose(binned.get_flux(*point, interpolate=True), spec.bin(center, width).flux)
+    sed = SED.from_grid(*point, filters=[j_filter], **GRAY, interpolate=True)
     np.testing.assert_allclose(sed.flux, SED(spec, [j_filter]).flux)
     assert sed.meta == spec.meta
     assert grid.set_spectral_resolving_power(20).meta == grid.meta

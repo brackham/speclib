@@ -19,14 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SED grids. `BinnedSpectralGrid.get_spectrum()` and `SEDGrid.get_SED()` warn
   through 0.1.x and are scheduled for removal in 0.2. Spectral-grid spectra and
   specific-intensity selections, including `at_mu()`, are independent. (#121)
+- **Breaking default change:** `Spectrum.from_grid()`, `SED.from_grid()` and the
+  `get_flux()` and `get_spectrum()` methods of spectral, binned and SED grids now
+  use `interpolate=False`. An off-grid request returns the nearest available model
+  in the selected slice. Pass `interpolate=True` to keep trilinear interpolation.
+  The deprecated `SEDGrid.get_SED()` also returns the nearest model.
 - Interpolation requires bracketing coordinates and all native corners.
-  Use `interpolate=False` for a nearest available model in the selected slice.
   Grid bounds must be finite and ordered and clip to library limits with a warning.
-- `interpolate=False` warns when the nearest available model differs from the
-  request, naming the requested and returned parameters. `Spectrum.from_grid()`
-  and spectral, binned and SED grids previously substituted it silently, e.g.
-  4500 K for the 4600 K model missing from the reduced NewEra archives at
-  log g = 4.5 and [M/H] = +0.5.
+- Nearest retrieval warns when the returned model differs from the request,
+  naming both sets of parameters. It was previously silent, e.g. for the 4600 K
+  model missing from the reduced NewEra archives at log g = 4.5 and
+  [M/H] = +0.5. A grid warns only for its first substitution.
 - Replace `phoenix`, `sphinx`, and `newera` with `phoenix-aces`, `sphinx-i`,
   and `newera-hsr`. Use hyphens in the reduced NewEra selectors and replace
   NewEra `z`/`zscale` keywords with `metallicity`. Existing caches and saved

@@ -88,7 +88,7 @@ def test_reduced_uncached_interpolation_uses_native_models(
 
         monkeypatch.setattr(utils, helper, load)
 
-    spectrum = Spectrum.from_grid(*coordinates, model_grid=selector)
+    spectrum = Spectrum.from_grid(*coordinates, model_grid=selector, interpolate=True)
     teff, logg, metallicity = coordinates
     expected = teff / 100 + 2 * logg + 8 * metallicity + np.arange(3)
     np.testing.assert_allclose(
@@ -108,7 +108,7 @@ def test_reduced_uncached_interpolation_uses_native_models(
 
     # A repeated request must use the extracted cache and return the same flux.
     extractions.clear()
-    cached = Spectrum.from_grid(teff, logg, mh=metallicity, model_grid=selector)
+    cached = Spectrum.from_grid(teff, logg, mh=metallicity, model_grid=selector, interpolate=True)
     np.testing.assert_array_equal(cached.flux, spectrum.flux)
     assert len(downloads) == 1 and not extractions
 
@@ -268,13 +268,13 @@ def missing_4600(reduced_cube):
     return selector
 
 
-def _nearest_message(selector, requested, returned):
+def _nearest_message(selector, requested, returned, note=""):
     requested, returned = (
         "Teff={}, logg={}, metallicity={}".format(*map(float, point))
         for point in (requested, returned)
     )
     return (f"No {selector} model available at {requested}. "
-            f"Returning the nearest available model: {returned}.")
+            f"Returning the nearest available model: {returned}.{note}")
 
 
 @pytest.mark.parametrize("requested, returned", [
@@ -285,7 +285,7 @@ def _nearest_message(selector, requested, returned):
 ])
 def test_reduced_nearest_substitution_warns(missing_4600, requested, returned):
     with pytest.warns(UserWarning) as records:
-        spectrum = Spectrum.from_grid(*requested, model_grid=missing_4600, interpolate=False)
+        spectrum = Spectrum.from_grid(*requested, model_grid=missing_4600)
     assert [str(record.message) for record in records] == [
         _nearest_message(missing_4600, requested, returned)
     ]
@@ -293,14 +293,14 @@ def test_reduced_nearest_substitution_warns(missing_4600, requested, returned):
     assert tuple(spectrum.meta[key] for key in ("teff", "logg", "metallicity")) == returned
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        native = Spectrum.from_grid(*returned, model_grid=missing_4600, interpolate=False)
+        native = Spectrum.from_grid(*returned, model_grid=missing_4600)
     np.testing.assert_array_equal(spectrum.flux, native.flux)
 
 
 @pytest.mark.parametrize("grid_class, method", [
     (SpectralGrid, "get_flux"), (SpectralGrid, "get_spectrum"), (BinnedSpectralGrid, "get_flux"),
 ])
-def test_grid_nearest_substitution_warns(missing_4600, grid_class, method):
+def test_grid_warns_on_first_nearest_substitution(missing_4600, grid_class, method):
     options = {}
     if grid_class is BinnedSpectralGrid:
         options = {"center": [990] * u.nm, "width": [30] * u.nm}
@@ -308,16 +308,30 @@ def test_grid_nearest_substitution_warns(missing_4600, grid_class, method):
         warnings.simplefilter("error")
         grid = grid_class((4500, 4700), (4.5, 4.5), (0.5, 0.5), model_grid=missing_4600, **options)
         retrieve = getattr(grid, method)
-        native = retrieve(4500, 4.5, 0.5, interpolate=False)
+        native = retrieve(4500, 4.5, 0.5)
     np.testing.assert_array_equal(grid.points[:, 0], [4500, 4700])
     with pytest.raises(ValueError, match="required corner"):
-        retrieve(4600, 4.5, 0.5)
+        retrieve(4600, 4.5, 0.5, interpolate=True)
+    # A filter that raises stays active, because the warning was never shown.
+    for _ in range(2):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(UserWarning, match="No .* model available at"):
+                retrieve(4600, 4.5, 0.5)
     with pytest.warns(UserWarning) as records:
-        nearest = retrieve(4600, 4.5, 0.5, interpolate=False)
+        nearest = retrieve(4600, 4.5, 0.5)
+        for teff in np.linspace(4510, 4690, 7):
+            # Entering this context resets Python's own once-per-location record.
+            with warnings.catch_warnings():
+                retrieve(teff, 4.5, 0.5)
     assert [str(record.message) for record in records] == [
-        _nearest_message(missing_4600, (4600, 4.5, 0.5), (4500, 4.5, 0.5))
+        _nearest_message(missing_4600, (4600, 4.5, 0.5), (4500, 4.5, 0.5),
+                         " Further substitutions by this grid will not be reported.")
     ]
     assert records[0].filename == __file__
+    other = grid_class((4500, 4700), (4.5, 4.5), (0.5, 0.5), model_grid=missing_4600, **options)
+    with pytest.warns(UserWarning, match="No .* model available at"):
+        getattr(other, method)(4600, 4.5, 0.5)
     np.testing.assert_array_equal(getattr(nearest, "flux", nearest), getattr(native, "flux", native))
 
 
@@ -336,7 +350,7 @@ def test_reduced_sparse_cell_fails_before_spectrum_loading(
     monkeypatch.setattr(utils, "load_newera_flux_array", unexpected)
     monkeypatch.setattr(utils, "_ensure_newera_txt_file", unexpected)
     with pytest.raises(ValueError, match="missing native corner Teff=3300, logg=4.5"):
-        Spectrum.from_grid(*coordinates, model_grid=selector)
+        Spectrum.from_grid(*coordinates, model_grid=selector, interpolate=True)
 
 
 def test_reduced_native_points_observe_same_size_replacement(reduced_headers):
@@ -367,7 +381,7 @@ def test_reduced_native_points_observe_same_size_replacement(reduced_headers):
 def test_reduced_out_of_range_metallicity_fails(reduced_cube, metallicity):
     selector, _, downloads, extractions = reduced_cube
     with pytest.raises(FileNotFoundError, match="outside the interpolation range"):
-        Spectrum.from_grid(3500, 4.0, metallicity, model_grid=selector)
+        Spectrum.from_grid(3500, 4.0, metallicity, model_grid=selector, interpolate=True)
     assert not downloads and not extractions
 
 
@@ -383,7 +397,7 @@ def test_reduced_rounded_endpoint_requires_exact_native_model(
         + " ".join(map(str, flux)) + "\n"
     ).encode()
     # Preserve main's exact one-decimal endpoint lookup, recording its real plane.
-    exact = Spectrum.from_grid(3500, 4.0, requested, model_grid=selector)
+    exact = Spectrum.from_grid(3500, 4.0, requested, model_grid=selector, interpolate=True)
     assert exact.meta["metallicity"] == native
     np.testing.assert_allclose(exact.flux.to_value(u.W / (u.m**2 * u.nm)), flux)
     # Independent-axis nearest retrieval still selects the endpoint explicitly.
@@ -394,7 +408,7 @@ def test_reduced_rounded_endpoint_requires_exact_native_model(
     np.testing.assert_array_equal(nearest.flux, exact.flux)
     # An off-grid Teff cannot turn an out-of-range metallicity into interpolation.
     with pytest.raises(FileNotFoundError, match="outside the interpolation range"):
-        Spectrum.from_grid(3550, 4.0, requested, model_grid=selector)
+        Spectrum.from_grid(3550, 4.0, requested, model_grid=selector, interpolate=True)
 
 
 @pytest.mark.parametrize("interpolate", (False, True))
@@ -417,7 +431,7 @@ def test_reduced_failed_metadata_io_warns(monkeypatch):
     monkeypatch.setattr(utils, "_find_newera_reduced_native_points", unreadable)
     with pytest.warns(UserWarning, match="Alpha-enhanced models.*not yet supported"):
         with pytest.raises(PermissionError, match="Native plane is unreadable"):
-            Spectrum.from_grid(3500, 4.0, 0.0, alpha=0.2, model_grid="newera-jwst")
+            Spectrum.from_grid(3500, 4.0, 0.0, alpha=0.2, model_grid="newera-jwst", interpolate=True)
 
 
 class _CountingTextFile:
@@ -476,7 +490,7 @@ def test_reduced_metadata_stops_when_native_selection_is_known(
         return stream
 
     monkeypatch.setattr(Path, "open", open_metadata)
-    spectrum = Spectrum.from_grid(*coordinates, model_grid=selector)
+    spectrum = Spectrum.from_grid(*coordinates, model_grid=selector, interpolate=True)
     assert [stream.lines for stream in streams] == expected_reads
     teff, logg, metallicity = coordinates
     np.testing.assert_allclose(
@@ -685,7 +699,7 @@ def test_regular_grid_does_not_promote_specials_or_missing_tuples(reduced_header
     np.testing.assert_array_equal(grid.teffs, [3300, 3400])
     np.testing.assert_array_equal(grid.points, [[3300, 5.0, 0.0], [3400, 4.5, 0.0]])
     with pytest.raises(ValueError, match="required corner"):
-        grid.get_flux(3350, 4.75, 0.)
+        grid.get_flux(3350, 4.75, 0., interpolate=True)
     nearest = grid.get_spectrum(3350, 4.75, 0., interpolate=False)
     assert (nearest.meta["teff"], nearest.meta["logg"]) == (3300, 5.)
     assert 3350 not in grid.fluxes

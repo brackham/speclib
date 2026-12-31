@@ -1,11 +1,13 @@
 from itertools import product
+from urllib.error import URLError
+import warnings
 
 import astropy.units as u
 from astropy.io import fits
 import numpy as np
 import pytest
 
-from speclib import Filter, SED, SEDGrid, Spectrum
+from speclib import Filter, SED, SEDGrid, Spectrum, utils
 
 
 def test_sed_from_spectrum(j_filter):
@@ -66,7 +68,31 @@ def test_phoenix_sed_grid_matches_independent_band_means(svo_cache, monkeypatch)
         expected.append(np.sum(weights * density(nodes, *query)) / weights.sum())
 
     grid = SEDGrid(*bounds, filters=filters)
-    sed = SED.from_grid(*query, filters=filters)
+    sed = SED.from_grid(*query, filters=filters, interpolate=True)
     unit = u.erg / (u.s * u.cm**2 * u.AA)
-    for flux in (grid.get_flux(*query), sed.flux):
+    for flux in (grid.get_flux(*query, interpolate=True), sed.flux):
         np.testing.assert_allclose(flux.to_value(unit), expected, rtol=2e-14, atol=0)
+
+
+def test_phoenix_sed_grid_skips_missing_models(svo_cache, monkeypatch):
+    """A native gap stays a gap instead of holding a neighboring model."""
+    def unavailable(*args, **kwargs):
+        raise URLError("550 No such file")
+
+    monkeypatch.setenv("SPECLIB_LIBRARY_PATH", str(svo_cache))
+    monkeypatch.setattr(utils, "download_file", unavailable)
+    library = svo_cache / "phoenix"
+    library.mkdir()
+    wave = np.linspace(3000., 16000., 81)
+    fits.writeto(library / "WAVE_PHOENIX-ACES-AGSS-COND-2011.fits", wave)
+    for teff in (3500, 3700):
+        fits.writeto(library / utils._PHOENIX_FILENAME.format(teff, 4., -0.), np.full(81, float(teff)))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        grid = SEDGrid((3500, 3700), (4., 4.), (0., 0.), filters=[Filter("2MASS/2MASS.J")])
+    np.testing.assert_array_equal(grid.points, [[3500, 4, 0], [3700, 4, 0]])
+    with pytest.raises(ValueError, match="required corner"):
+        grid.get_flux(3600, 4., 0., interpolate=True)
+    with pytest.warns(UserWarning, match="Teff=3600.0.*nearest available model: Teff=3500.0"):
+        nearest = grid.get_flux(3600, 4., 0.)
+    np.testing.assert_array_equal(nearest, grid.get_flux(3500, 4., 0.))

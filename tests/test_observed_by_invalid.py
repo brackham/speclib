@@ -270,7 +270,7 @@ def test_grid_shares_mask_and_downstream_interpolation(source, irregular):
         np.testing.assert_array_equal(mid.valid_mask, valid)
         assert np.all(np.isnan(mid.flux.value[~valid]))
         assert np.all(np.isfinite(mid.flux.value[valid]))
-    mid = grid.get_spectrum(3050., 4., 0.)
+    mid = grid.get_spectrum(3050., 4., 0., interpolate=True)
     np.testing.assert_allclose(mid.flux.value[valid], 2 * spec.flux.value[valid], rtol=1e-12)
     np.testing.assert_array_equal(mid.valid_intervals, spec.valid_intervals)
     assert mid.meta['instrument_profile']['valid_bins'] == valid.sum()

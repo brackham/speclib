@@ -105,7 +105,7 @@ mode, the number of excluded bins and the reason:
        on_invalid="nan",
    )
    good = observed.valid_mask            # shared by every model in the grid
-   model = observed.get_spectrum(5750, 4.5, metallicity=0.0).flux[good]
+   model = observed.get_spectrum(5750, 4.5, metallicity=0.0, interpolate=True).flux[good]
    data, error = flux[good], flux_error[good]    # same mask for observations
 
 The result has exactly the requested ``wavelength`` (length, order, and
@@ -204,7 +204,7 @@ For a high-resolution grid covering the profile and its convolution padding:
 .. code-block:: python
 
    observed_grid = grid.observed_by("jwst/nirspec/g395h/f290lp")
-   spectrum = observed_grid.get_spectrum(5750, 4.5, metallicity=0.0)
+   spectrum = observed_grid.get_spectrum(5750, 4.5, metallicity=0.0, interpolate=True)
 
 The result is an independent :class:`~speclib.SpectralGrid`.
 ``get_spectrum()`` retains coverage and instrument provenance;

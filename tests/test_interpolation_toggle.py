@@ -30,8 +30,8 @@ def test_spectral_grid_interpolates_between_native_spectra(spectral_grid):
     for interpolate in (False, True):
         np.testing.assert_array_equal(spectral_grid.get_flux(3000, 4., 0., interpolate), lower)
     np.testing.assert_array_equal(spectral_grid.get_flux(3000, 4.25, 0., False), lower)
-    np.testing.assert_allclose(spectral_grid.get_flux(3000, 4.25, 0.), (lower + upper) / 2,
-                               rtol=2e-14, atol=0)
+    np.testing.assert_allclose(spectral_grid.get_flux(3000, 4.25, 0., interpolate=True),
+                               (lower + upper) / 2, rtol=2e-14, atol=0)
 
 
 def test_binned_grid_get_spectrum_nearest_off_grid(spectral_grid):
@@ -228,9 +228,9 @@ def test_from_grid_nonuniform_bounds(
     )
     if expected_temperature_flux is None:
         with pytest.raises(ValueError, match="outside"):
-            Spectrum.from_grid(teff, logg, 0.0, model_grid=selector)
+            Spectrum.from_grid(teff, logg, 0.0, model_grid=selector, interpolate=True)
         return
-    spectrum = Spectrum.from_grid(teff, logg, 0.0, model_grid=selector)
+    spectrum = Spectrum.from_grid(teff, logg, 0.0, model_grid=selector, interpolate=True)
     np.testing.assert_allclose(
         spectrum.flux.to_value(u.W / (u.m**2 * u.nm)),
         expected_temperature_flux + 100 * logg + np.arange(3),

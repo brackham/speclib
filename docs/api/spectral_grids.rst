@@ -6,7 +6,7 @@ Spectral grids and binned grids
 SpectralGrid
 ------------
 
-``get_flux()`` returns an interpolated Astropy Quantity. ``get_spectrum()``
+``get_flux()`` returns the nearest or interpolated flux as an Astropy Quantity. ``get_spectrum()``
 uses the same parameter selection and returns an independent Speclib Spectrum,
 including wavelength, flux, instrument provenance and coverage metadata.
 
