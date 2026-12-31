@@ -26,4 +26,6 @@ Functions
 
 .. autofunction:: apply_filter
 
+.. autofunction:: band_extinction
+
 .. autofunction:: mag_to_flux

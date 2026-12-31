@@ -14,5 +14,6 @@ Short guides to common tasks. For worked examples, see the
    model_libraries
    interpolation
    resolution
+   extinction
    instrument_profiles
    photometry

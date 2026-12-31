@@ -3,6 +3,7 @@ from itertools import product
 
 import astropy.io.fits as fits
 import astropy.units as u
+from astropy.nddata import InverseVariance, StdDevUncertainty, VarianceUncertainty
 from astropy.wcs import WCS
 import numpy as np
 import speclib.utils as utils
@@ -23,9 +24,10 @@ from ._metallicity import (
 )
 from ._sphinx_ii import select_slice
 from .instruments import InstrumentProfile
+from .extinction import _apply_extinction
 from ._coverage import (
     intervals_from_meta, interval_membership, clipped_intervals,
-    require_continuous_coverage, sample_coverage_mask,
+    require_continuous_coverage, sample_coverage_mask, _validate_on_invalid,
 )
 
 __all__ = [
@@ -1041,17 +1043,6 @@ def _instrument_convolution_bounds(profile, interval):
             "extrapolation is not supported"
         )
     return bounds
-
-
-_ON_INVALID_OPTIONS = ("raise", "nan")
-
-
-def _validate_on_invalid(on_invalid):
-    if on_invalid not in _ON_INVALID_OPTIONS:
-        raise ValueError(
-            f"on_invalid must be one of {_ON_INVALID_OPTIONS}, got {on_invalid!r}"
-        )
-    return on_invalid
 
 
 class _BinSupport:
@@ -2130,6 +2121,76 @@ class Spectrum(SpecutilsSpectrum):
 
         return spec
 
+    def redden(self, *, av=None, ebv=None, rv=3.1, law="G23", on_invalid="raise"):
+        r"""Apply foreground extinction to a sampled spectrum.
+
+        Parameters
+        ----------
+        av, ebv : float or magnitude Quantity, optional
+            Supply exactly one nonnegative value in magnitudes. Speclib uses
+            :math:`A_V = R_V E(B-V)`.
+        rv : float or dimensionless Quantity, optional
+            Total-to-selective extinction ratio. Defaults to 3.1.
+        law : {"G23", "F99", "CCM89", "O94"}, optional
+            Extinction law. See :func:`~speclib.extinction_curve` for the
+            wavelength and :math:`R_V` limits.
+        on_invalid : {"raise", "nan"}, optional
+            Raise by default for wavelengths outside the law's domain.
+            ``"nan"`` warns, masks those samples and sets their flux and
+            uncertainty to NaN. The law's limits intersect any explicit
+            :attr:`valid_intervals`. At least one supported sample is required.
+
+        Returns
+        -------
+        Spectrum
+            An independent spectrum of the same type, scaled by
+            :math:`10^{-0.4 A_\lambda}`. Standard deviations, variances and
+            inverse variances scale for fixed dust parameters. Other uncertainty
+            types raise ``NotImplementedError``. Zero extinction returns an
+            unchanged copy on the full axis.
+
+        Notes
+        -----
+        Apply extinction before convolution or binning. Each nonzero operation
+        appends its parameters and software version to ``meta["extinction"]``.
+        A prior catalog value is retained as the first item in the list.
+        """
+        return _apply_extinction(self, "redden", av, ebv, rv, law, on_invalid)
+
+    def deredden(self, *, av=None, ebv=None, rv=3.1, law="G23", on_invalid="raise"):
+        r"""Remove foreground extinction by dividing by :math:`10^{-0.4 A_\lambda}`.
+
+        Supply the same dust parameters as for :meth:`redden`. The returned
+        spectrum follows the same coverage and uncertainty conventions.
+        Small transmissions amplify measurement errors.
+        """
+        return _apply_extinction(self, "deredden", av, ebv, rv, law, on_invalid)
+
+    def _with_scaled_flux(self, factor):
+        """Scale along the spectral dimension, preserving the WCS and subclass."""
+        shape = [1] * self.data.ndim
+        shape[self.spectral_axis_index] = factor.size
+        factor = factor.reshape(shape)
+        result = copy.deepcopy(self)
+        # NDData.data is read-only. Replace its backing array so float32
+        # models gain precision and aliases in metadata retain their values.
+        result._data = self.data * factor
+        if np.any(np.isnan(factor)):
+            invalid = np.broadcast_to(np.isnan(factor), self.shape)
+            result.mask = invalid.copy() if self.mask is None else self.mask | invalid
+        uncertainty = result.uncertainty
+        if uncertainty is not None:
+            # Scale in two steps to avoid squaring very small transmissions.
+            if isinstance(uncertainty, StdDevUncertainty):
+                uncertainty.array = uncertainty.array * factor
+            elif isinstance(uncertainty, VarianceUncertainty):
+                uncertainty.array = uncertainty.array * factor * factor
+            elif isinstance(uncertainty, InverseVariance):
+                uncertainty.array = uncertainty.array / factor / factor
+            else:
+                raise NotImplementedError(f"Cannot scale {type(uncertainty).__name__}")
+        return result
+
     @u.quantity_input(wavelength=u.AA)
     def resample(self, wavelength, taper=False):
         """
@@ -2224,10 +2285,14 @@ class Spectrum(SpecutilsSpectrum):
             metadata["valid_intervals"] = clipped_intervals(
                 self.valid_intervals, wl_min, wl_max, self.wavelength[selected]
             )
+        mask = None if self.mask is None else self.mask[selected].copy()
+        # Once cropped to supported samples, a coverage-only mask flags nothing.
+        if mask is not None and not np.any(mask) and not _has_user_mask(self):
+            mask = None
         return type(self)(
             spectral_axis=self.wavelength[selected],
             flux=self.flux[selected],
-            mask=None if self.mask is None else self.mask[selected].copy(),
+            mask=mask,
             uncertainty=None if self.uncertainty is None else copy.deepcopy(self.uncertainty[selected]),
             meta=metadata,
         )
@@ -3262,8 +3327,32 @@ class SpectralGrid(MetallicityGridMetadata):
         """
         return sample_coverage_mask(self)
 
+    def redden(self, *, av=None, ebv=None, rv=3.1, law="G23", on_invalid="raise"):
+        """Apply the same foreground extinction to every model in a new grid.
+
+        Parameters and coverage follow :meth:`Spectrum.redden`. The extinction
+        curve is evaluated once on the shared wavelength axis.
+        """
+        return _apply_extinction(self, "redden", av, ebv, rv, law, on_invalid)
+
+    def deredden(self, *, av=None, ebv=None, rv=3.1, law="G23", on_invalid="raise"):
+        """Remove foreground extinction from every model in a new grid.
+
+        Parameters and coverage follow :meth:`Spectrum.deredden`. All models
+        share the same transmission.
+        """
+        return _apply_extinction(self, "deredden", av, ebv, rv, law, on_invalid)
+
+    def _with_scaled_flux(self, factor):
+        return self._with_transformed_flux(lambda values: values * factor)
+
     def _with_gaussian_convolution(self, plan):
-        """Return an in-memory copy with a convolution plan applied."""
+        return self._with_transformed_flux(
+            lambda values: _apply_gaussian_convolution_plan(values, plan)
+        )
+
+    def _with_transformed_flux(self, transform):
+        """Return an in-memory copy with a shared operation applied to each row."""
         if self.wavelength is None or not self.points.size:
             raise ValueError("SpectralGrid contains no spectra")
 
@@ -3277,10 +3366,9 @@ class SpectralGrid(MetallicityGridMetadata):
         new_rows = []
         for teff, logg, metallicity in self.points:
             flux = self.fluxes[teff][logg][metallicity].to(self.unit)
-            convolved_values = _apply_gaussian_convolution_plan(flux.value, plan)
-            convolved_flux = convolved_values * self.unit
-            new_fluxes[teff][logg][metallicity] = convolved_flux
-            new_rows.append(convolved_values)
+            values = transform(flux.value)
+            new_fluxes[teff][logg][metallicity] = values * self.unit
+            new_rows.append(values)
 
         new_grid = copy.copy(self)
         for attribute in (
@@ -3300,6 +3388,8 @@ class SpectralGrid(MetallicityGridMetadata):
                     attribute,
                     value.copy() if hasattr(value, "copy") else copy.copy(value),
                 )
+        if self._sphinx_ii is not None:
+            new_grid._sphinx_ii = copy.deepcopy(self._sphinx_ii)
         if hasattr(self, "grid_points"):
             new_grid.grid_points = copy.deepcopy(self.grid_points)
         if hasattr(self, "meta"):

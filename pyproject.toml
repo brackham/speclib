@@ -24,6 +24,7 @@ dependencies = [
   "pooch>=1.8.2,<2.0",
   "tqdm>=4.67.1,<5.0",
   "py7zr>=1.1.4,<2",
+  "dust-extinction>=1.7,<2",
 ]
 keywords = ["astronomy", "spectra", "stellar libraries"]
 classifiers = [

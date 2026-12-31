@@ -308,6 +308,7 @@ def test_nan_filled_spectrum_downstream_operations(source, irregular):
     selected = spec.select_wavelength(spec.wavelength[valid].min(), spec.wavelength[valid].max())
     assert np.all(np.isfinite(selected.flux.value))
     assert selected.valid_mask.all()
+    np.testing.assert_allclose(selected.resample(targets).flux, resampled.flux)
 
     # Operations that would smear or invent flux across NaNs are rejected.
     for call in (lambda: spec.set_spectral_resolving_power(500),

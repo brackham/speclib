@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Apply or remove interstellar extinction on spectra and spectral grids with
+  `redden()` and `deredden()`. Use `extinction_curve()` for the wavelength
+  dependence and `band_extinction()` for a source-dependent photometric
+  correction. Speclib now requires `dust_extinction` and defaults to G23
+  with `R_V = 3.1`. (#130)
+
 ### Changed
 
 - Install the distribution as `astrospeclib` and continue to use
@@ -38,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `select_wavelength()` returns an unmasked spectrum once it removes every
+  sample that `on_invalid="nan"` marked as unsupported. Convolution, instrument
+  matching, resampling and binning previously rejected the cropped spectrum.
 - Interrupted PHOENIX and NewEra file downloads preserve the previous cached
   file and can be retried. PHOENIX-ACES FTP URLs work on Windows. (#122)
 - Wavelength regularization respects equivalent units and descending input.
