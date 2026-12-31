@@ -27,13 +27,33 @@ request:
 * ``interpolate=True`` (the default) uses trilinear interpolation when every
   necessary corner exists;
 * ``interpolate=False`` returns a nearest available combination without
-  interpolation.
+  interpolation. A ``UserWarning`` names the requested and returned parameters
+  when they differ.
 
 Nearest selection compares available models in units of the typical step on
 each parameter axis, within the chosen physical slice. Ties use the first
 minimum in model order. A missing interpolation corner raises an error.
 Use ``interpolate=False`` to request a discrete model in a sparse region.
 Reduced NewEra supports exact special models outside the regular backbone.
+
+A library can lack a combination even when each value lies on its axes. For
+example, the reduced NewEra archives have no model at 4600 K, log g = 4.5, and
+[M/H] = +0.5, so ``interpolate=False`` warns and returns the 4500 K model.
+``get_spectrum()`` and ``Spectrum.from_grid`` record the returned parameters in
+``meta``; ``get_flux()`` returns only the flux. To require the exact model, turn
+the warning into an error:
+
+.. code-block:: python
+
+   import warnings
+
+   with warnings.catch_warnings():
+       warnings.filterwarnings("error", message="No .* model available at")
+       spectrum = Spectrum.from_grid(
+           4600, 4.5, metallicity=0.5,
+           model_grid="newera-jwst",
+           interpolate=False,
+       )
 
 Bounds and extrapolation
 ------------------------
@@ -49,3 +69,5 @@ and SPHINX II reject values beyond the selected set or slice's indexed axes.
 Reduced NewEra rejects metallicities outside its interpolation range with
 ``FileNotFoundError``, except when an exact one-decimal native lookup succeeds.
 Interpolated requests require bracketing temperature and gravity coordinates.
+With ``interpolate=False``, PHOENIX-ACES, NewEra, and SPHINX I select the
+nearest available model for a request beyond their axes and warn as above.

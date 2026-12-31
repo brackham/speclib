@@ -158,10 +158,11 @@ def test_native_aliases_preserve_model_plane_and_interpolation(native_library):
     assert not records
     np.testing.assert_array_equal(alias.flux, interpolated.flux)
     # Off-grid nearest selection must report the selected coordinate, not input.
-    nearest = Spectrum.from_grid(
-        teffs[0], loggs[0], metallicity=metallicities[0] + 0.1 * np.ptp(metallicities),
-        interpolate=False, **kwargs,
-    )
+    with pytest.warns(UserWarning, match=f"No {selector}.* model available at .*nearest"):
+        nearest = Spectrum.from_grid(
+            teffs[0], loggs[0], metallicity=metallicities[0] + 0.1 * np.ptp(metallicities),
+            interpolate=False, **kwargs,
+        )
     assert nearest.meta["metallicity"] == metallicities[0]
     np.testing.assert_array_equal(nearest.flux, lower)
 
@@ -445,7 +446,8 @@ def test_sed_and_metadata_transformations(native_library):
             grid.get_flux(query[0], query[1], feh=query[2]),
         )
         assert grid.model_grid == grid.meta["source_library"] == "phoenix-aces"
-        nearest = grid.get_flux(*query, interpolate=False)
+        with pytest.warns(UserWarning, match="No phoenix-aces model available at .*nearest"):
+            nearest = grid.get_flux(*query, interpolate=False)
         native = grid.get_flux(teffs[0], loggs[0], metallicities[0])
         np.testing.assert_array_equal(nearest, native)
         nearest[:] = 0 * nearest.unit
@@ -601,8 +603,9 @@ def test_legacy_spectrum_preserves_feh_defaults_and_interpolation(legacy_library
     midpoint = Spectrum.from_grid(np.mean(teffs), np.mean(loggs),
                                   feh=np.mean(metallicities), model_grid=selector)
     np.testing.assert_allclose(midpoint.flux, lower.flux * (4.5 if len(metallicities) == 2 else 2.5))
-    nearest = Spectrum.from_grid(np.mean(teffs), np.mean(loggs), feh=np.mean(metallicities),
-                                 model_grid=selector, interpolate=False)
+    with pytest.warns(UserWarning, match=f"No {selector} model available at .*nearest"):
+        nearest = Spectrum.from_grid(np.mean(teffs), np.mean(loggs), feh=np.mean(metallicities),
+                                     model_grid=selector, interpolate=False)
     np.testing.assert_array_equal(nearest.flux, lower.flux)
     assert nearest.meta["metallicity"] == metallicities[0]
     assert midpoint.meta["source_library"] == selector

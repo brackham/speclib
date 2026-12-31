@@ -31,8 +31,9 @@ coverage. ``get_flux()`` returns only a one-dimensional Astropy quantity
 aligned with ``grid.wavelength``.
 
 Both interpolate by default. Use ``interpolate=False`` for the nearest
-loaded model. Missing corners and boundary behavior depend on the library;
-see :doc:`interpolation`.
+loaded model. Retrieval warns if that model's parameters differ from the
+request. Missing corners and boundary behavior depend on the library; see
+:doc:`interpolation`.
 
 Partially supported instrument output
 -------------------------------------

@@ -216,8 +216,10 @@ def test_sparse_grids_seds_and_resolution(archives, j_filter):
     # The absent upper corner has a native neighbor on the same temperature
     # and gravity plane. All three interfaces use the same distance metric.
     point = (2790, 4.99, .13)
-    spec = Spectrum.from_grid(*point, **GRAY, interpolate=False)
-    grid_spec = grid.get_spectrum(*point, interpolate=False)
+    with pytest.warns(UserWarning, match="No sphinx-ii model available at Teff=2790.0"):
+        spec = Spectrum.from_grid(*point, **GRAY, interpolate=False)
+    with pytest.warns(UserWarning, match="No sphinx-ii model available at Teff=2790.0"):
+        grid_spec = grid.get_spectrum(*point, interpolate=False)
     assert grid_spec.meta["source_files"] == spec.meta["source_files"]
     assert (spec.meta["teff"], spec.meta["logg"], spec.meta["metallicity"]) == (2800, 5., 0.)
     np.testing.assert_allclose(grid_spec.flux, spec.flux)

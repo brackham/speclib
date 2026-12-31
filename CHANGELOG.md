@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interpolation requires bracketing coordinates and all native corners.
   Use `interpolate=False` for a nearest available model in the selected slice.
   Grid bounds must be finite and ordered and clip to library limits with a warning.
+- `interpolate=False` warns when the nearest available model differs from the
+  request, naming the requested and returned parameters. `Spectrum.from_grid()`
+  and spectral, binned and SED grids previously substituted it silently, e.g.
+  4500 K for the 4600 K model missing from the reduced NewEra archives at
+  log g = 4.5 and [M/H] = +0.5.
 - Replace `phoenix`, `sphinx`, and `newera` with `phoenix-aces`, `sphinx-i`,
   and `newera-hsr`. Use hyphens in the reduced NewEra selectors and replace
   NewEra `z`/`zscale` keywords with `metallicity`. Existing caches and saved

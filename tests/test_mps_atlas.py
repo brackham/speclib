@@ -393,13 +393,14 @@ def test_mps_atlas_spectrum_interpolation_and_nearest(mps_atlas_cache):
     lower = Spectrum.from_grid(
         3500.0, 3.0, 0.0, model_grid="mps-atlas-set1"
     )
-    nearest = Spectrum.from_grid(
-        3501.0,
-        3.01,
-        0.001,
-        model_grid="mps-atlas-set1",
-        interpolate=False,
-    )
+    with pytest.warns(UserWarning, match="No mps-atlas-set1 model available at Teff=3501.0"):
+        nearest = Spectrum.from_grid(
+            3501.0,
+            3.01,
+            0.001,
+            model_grid="mps-atlas-set1",
+            interpolate=False,
+        )
 
     np.testing.assert_allclose(interpolated.flux.value, 4.5 * lower.flux.value)
     np.testing.assert_allclose(nearest.flux.value, lower.flux.value)

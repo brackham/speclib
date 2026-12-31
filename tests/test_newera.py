@@ -4,6 +4,7 @@ import io
 import json
 import os
 import tarfile
+import warnings
 from pathlib import Path
 
 import astropy.units as u
@@ -252,6 +253,72 @@ def test_reduced_nearest_lookup_unchanged(reduced_cube):
     assert spectrum.meta["logg"] == 4.0
     nearest = Spectrum.from_grid(3550, 4.25, -0.25, model_grid=selector, interpolate=False)
     assert (nearest.meta["teff"], nearest.meta["logg"], nearest.meta["metallicity"]) == (3500, 4., -.5)
+
+
+@pytest.fixture
+def missing_4600(reduced_cube):
+    """Omit 4600 K at log g 4.5 and [M/H] = +0.5, as in the released archives."""
+    selector, members, _, _ = reduced_cube
+    prefix = utils.NEWERA_TARBALLS[selector].removesuffix(".tar.gz")
+    members[f"{prefix}.Z+0.5.txt"] = "".join(
+        "star BPRP PHH 20250708 02 PHOENIX1D 0 10 3 980 1000 10 "
+        f"{teff} {logg} 1 0\n{teff} {teff + 1} {teff + 2}\n"
+        for teff, logg in ((4500, 4.5), (4600, 5.0), (4700, 4.5))
+    ).encode()
+    return selector
+
+
+def _nearest_message(selector, requested, returned):
+    requested, returned = (
+        "Teff={}, logg={}, metallicity={}".format(*map(float, point))
+        for point in (requested, returned)
+    )
+    return (f"No {selector} model available at {requested}. "
+            f"Returning the nearest available model: {returned}.")
+
+
+@pytest.mark.parametrize("requested, returned", [
+    ((4600, 4.5, 0.5), (4500, 4.5, 0.5)),  # On the regular axes, but not archived.
+    ((4610, 4.5, 0.5), (4700, 4.5, 0.5)),
+    ((20000, 4.5, 0.5), (4700, 4.5, 0.5)),  # Beyond the temperature axis.
+    ((4600, 5.0, 0.54), (4600, 5.0, 0.5)),  # One-decimal metallicity label.
+])
+def test_reduced_nearest_substitution_warns(missing_4600, requested, returned):
+    with pytest.warns(UserWarning) as records:
+        spectrum = Spectrum.from_grid(*requested, model_grid=missing_4600, interpolate=False)
+    assert [str(record.message) for record in records] == [
+        _nearest_message(missing_4600, requested, returned)
+    ]
+    assert records[0].filename == __file__
+    assert tuple(spectrum.meta[key] for key in ("teff", "logg", "metallicity")) == returned
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        native = Spectrum.from_grid(*returned, model_grid=missing_4600, interpolate=False)
+    np.testing.assert_array_equal(spectrum.flux, native.flux)
+
+
+@pytest.mark.parametrize("grid_class, method", [
+    (SpectralGrid, "get_flux"), (SpectralGrid, "get_spectrum"), (BinnedSpectralGrid, "get_flux"),
+])
+def test_grid_nearest_substitution_warns(missing_4600, grid_class, method):
+    options = {}
+    if grid_class is BinnedSpectralGrid:
+        options = {"center": [990] * u.nm, "width": [30] * u.nm}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        grid = grid_class((4500, 4700), (4.5, 4.5), (0.5, 0.5), model_grid=missing_4600, **options)
+        retrieve = getattr(grid, method)
+        native = retrieve(4500, 4.5, 0.5, interpolate=False)
+    np.testing.assert_array_equal(grid.points[:, 0], [4500, 4700])
+    with pytest.raises(ValueError, match="required corner"):
+        retrieve(4600, 4.5, 0.5)
+    with pytest.warns(UserWarning) as records:
+        nearest = retrieve(4600, 4.5, 0.5, interpolate=False)
+    assert [str(record.message) for record in records] == [
+        _nearest_message(missing_4600, (4600, 4.5, 0.5), (4500, 4.5, 0.5))
+    ]
+    assert records[0].filename == __file__
+    np.testing.assert_array_equal(getattr(nearest, "flux", nearest), getattr(native, "flux", native))
 
 
 @pytest.mark.parametrize("coordinates", [
@@ -607,6 +674,9 @@ def test_hsr_exact_vega_and_specials(hsr_inventory):
         spectrum = Spectrum.from_grid(*key[:3], model_grid="newera-hsr", interpolate=False)
         assert spectrum.flux.shape == (3,)
         assert key[0] not in spectrum.grid_teffs
+    with pytest.warns(UserWarning, match="logg=4.5.*nearest available model: Teff=3350.0, logg=5.0"):
+        nearest = Spectrum.from_grid(3350, 4.5, 0.0, model_grid="newera-hsr", interpolate=False)
+    assert nearest.meta["logg"] == 5.0
 
 
 @pytest.mark.parametrize("selector", REDUCED)

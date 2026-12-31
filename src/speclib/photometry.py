@@ -293,7 +293,8 @@ class SEDGrid(MetallicityGridMetadata):
         """Return independent band flux densities in filter order at the requested coordinates.
 
         Supply native PHOENIX [Fe/H] as metallicity or feh. By default all
-        interpolation corners are required. Use interpolate=False for nearest.
+        interpolation corners are required. Use interpolate=False for the nearest
+        loaded model; a UserWarning names its parameters if they differ.
         """
         value = resolve_metallicity(metallicity, self.model_grid, feh=feh)
         return _retrieve_grid_flux(self, (teff, logg, value), interpolate)[1]
