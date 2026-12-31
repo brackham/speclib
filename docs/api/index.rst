@@ -6,7 +6,8 @@ For examples, start with the :doc:`../user_guide/index` or
 :doc:`../tutorials/index`.
 
 The package exports the spectrum and grid classes from ``speclib.core``,
-photometry from ``speclib.photometry``, and profiles from
+photometry from ``speclib.photometry``, ``extinction_curve`` from
+``speclib.extinction``, and profiles from
 ``speclib.instruments``. Both import paths are supported. Download helpers
 are available at package level and through ``speclib.utils``. The utilities
 reference lists the supported cache and native-data entry points. Other

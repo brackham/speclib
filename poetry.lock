@@ -1278,6 +1278,25 @@ files = [
 ]
 
 [[package]]
+name = "dust-extinction"
+version = "1.7"
+description = "Interstellar Dust Extinction Models"
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = [
+    {file = "dust_extinction-1.7.tar.gz", hash = "sha256:c421eafc44c622e82e9a122ed444c01f0909434c7462b04715e180723aa81064"},
+]
+
+[package.dependencies]
+astropy = "*"
+scipy = "*"
+
+[package.extras]
+docs = ["graphviz", "matplotlib", "sphinx", "sphinx-automodapi"]
+test = ["matplotlib", "pytest", "pytest-cov", "pytest-doctestplus"]
+
+[[package]]
 name = "executing"
 version = "2.2.0"
 description = "Get the currently executing AST node of a frame, and other information"
@@ -5067,4 +5086,4 @@ type = ["pytest-mypy"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.14"
-content-hash = "e0c7da6ae59a41762ca55789246c35726cb31ec2a10cd0ddf78f484c0aeaba0e"
+content-hash = "79242c163160beef10d9810de826fda98a85d1e39573e365a875310cf4144748"

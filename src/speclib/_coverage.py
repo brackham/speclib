@@ -4,6 +4,13 @@ import astropy.units as u
 import numpy as np
 
 
+def _validate_on_invalid(on_invalid):
+    options = ("raise", "nan")
+    if on_invalid not in options:
+        raise ValueError(f"on_invalid must be one of {options}, got {on_invalid!r}")
+    return on_invalid
+
+
 def intervals_from_meta(meta):
     """Validate metadata and return detached, canonical wavelength intervals."""
     intervals = meta.get("valid_intervals")

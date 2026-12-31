@@ -7,7 +7,7 @@ SpecificIntensitySpectrum
 -------------------------
 
 .. autoclass:: SpecificIntensitySpectrum
-   :members: intensity, from_library, select_wavelength, resample, regularize,
+   :members: intensity, from_library, select_wavelength, redden, deredden, resample, regularize,
              set_spectral_resolution, set_spectral_resolving_power,
              set_variable_resolving_power, bin
    :show-inheritance:

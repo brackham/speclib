@@ -10,9 +10,10 @@ from ._coverage import interval_membership
 from ._metallicity import UNSET, MetallicityGridMetadata, resolve_metallicity
 from ._svo import FLAM, load_snapshot
 from .core import BinnedSpectrum, Spectrum, _select_grid_axis, _retrieve_grid_flux
+from .extinction import _curve, _dust_parameters, _integration_knots
 from .utils import GRID_POINTS, _UnavailableModel, _normalize_model_grid, _source_identity
 
-__all__ = ["Filter", "SED", "SEDGrid", "apply_filter", "mag_to_flux"]
+__all__ = ["Filter", "SED", "SEDGrid", "apply_filter", "band_extinction", "mag_to_flux"]
 
 
 class Filter:
@@ -323,6 +324,53 @@ def apply_filter(spec, filt):
         erg / (s cm2 Angstrom) for a per-frequency input. Input samples
         and response are preserved.
     """
+    return _integrate_filter(spec, filt)
+
+
+def band_extinction(spec, filt, *, av=None, ebv=None, rv=3.1, law="G23"):
+    r"""Calculate the extinction in a filter for an intrinsic stellar spectrum.
+
+    Parameters
+    ----------
+    spec : Spectrum
+        Sampled intrinsic flux density covering the full response, including
+        the wings. Its overall normalization cancels.
+    filt : Filter
+        Filter with the response convention used by :func:`apply_filter`.
+    av, ebv : float or magnitude Quantity, optional
+        Supply one of :math:`A_V` or :math:`E(B-V)` in magnitudes.
+    rv : float or dimensionless Quantity, optional
+        Total-to-selective extinction ratio. Defaults to 3.1.
+    law : {"G23", "F99", "CCM89", "O94"}, optional
+        Extinction law. See :func:`~speclib.extinction_curve` for limits.
+
+    Returns
+    -------
+    astropy.units.Quantity
+        :math:`-2.5\log_{10}(F_\mathrm{reddened}/F_\mathrm{intrinsic})` in
+        magnitudes, using detector-weighted fluxes integrated over the band.
+
+    Raises
+    ------
+    ValueError
+        For incomplete coverage or nonpositive or nonfinite band fluxes.
+
+    Notes
+    -----
+    As in :func:`apply_filter`, the intrinsic flux per wavelength and the
+    response are linear between their respective samples. The transmission
+    is evaluated by three-point Gauss-Legendre quadrature on intervals
+    no wider than 0.001 in log wavelength (natural log). This resolves
+    broad dust features even for a sparsely sampled continuum. Supply a
+    spectrum that resolves the stellar features relevant to the band.
+    Zero extinction still requires a valid, positive intrinsic band flux.
+    """
+    model, av, _ = _dust_parameters(av, ebv, rv, law)
+    return _integrate_filter(spec, filt, model=model, av=av)
+
+
+def _integrate_filter(spec, filt, *, model=None, av=None):
+    """Share the flux conversion, interpolation intervals and coverage checks."""
     if isinstance(spec, BinnedSpectrum):
         raise TypeError("Use the sampled spectrum before binning for synthetic photometry")
     wave = spec.wavelength.to_value(u.AA)
@@ -360,12 +408,16 @@ def apply_filter(spec, filt):
 
     # The union of knots partitions both linear interpolants into intervals.
     # Simpson integration there is exact through cubic order (F * T * lambda).
-    mesh = np.union1d(band, wave[(wave > band[0]) & (wave < band[-1])])
+    knots = band
+    if model is not None and av:
+        knots = np.concatenate((band, _integration_knots(model, band, trans)))
+    mesh = np.union1d(knots, wave[(wave > band[0]) & (wave < band[-1])])
     left, right = mesh[:-1], mesh[1:]
     mid = left + 0.5 * (right - left)
     t = np.interp(mesh, band, trans)
     tmid = 0.5 * (t[:-1] + t[1:])
-    if filt.response_convention == "photon":
+    photon = filt.response_convention == "photon"
+    if photon:
         tmid *= mid
         t *= mesh
     widths = (right - left) / 6
@@ -386,10 +438,44 @@ def apply_filter(spec, filt):
         raise ValueError(f"Spectrum does not cover {filt.filter_id}: missing {missing:.3g} of integrated weight")
 
     values = np.interp(mesh, wave, flux.value)
+    if model is not None:
+        use = covered & (weights > 0)
+        return _integrate_extinction(
+            left[use], right[use], values[:-1][use], values[1:][use],
+            band, trans, photon, model, av,
+        )
     f0, f1 = values[:-1][covered], values[1:][covered]
     total = widths[covered] * (t[:-1][covered] * f0 + 2 * tmid[covered] * (f0 + f1)
                                + t[1:][covered] * f1)
     return total.sum() / norm * unit
+
+
+def _integrate_extinction(left, right, f0, f1, band, trans, photon, model, av):
+    """Integrate the linear source with and without dust at the same nodes."""
+    # Three-point Gauss-Legendre integrates the intrinsic cubic exactly and
+    # samples transmission inside each interval, away from piecewise joins.
+    x, weights = np.polynomial.legendre.leggauss(3)
+    fraction = (x[:, None] + 1) / 2
+    width = right - left
+    nodes = left + fraction * width
+    response = np.interp(nodes, band, trans)
+    if photon:
+        response *= nodes
+    scale = max(np.abs(f0).max(), np.abs(f1).max())
+    if not np.isfinite(scale) or scale == 0:
+        raise ValueError("Band flux must be positive and finite")
+    flux = (1 - fraction) * (f0 / scale) + fraction * (f1 / scale)
+    weighted = weights[:, None] * width * response * flux
+    intrinsic = weighted.sum()
+    if not np.isfinite(intrinsic) or intrinsic <= 0:
+        raise ValueError("Intrinsic band flux must be positive and finite")
+    if av == 0:
+        return 0. * u.mag
+    transmission = np.power(10., -0.4 * av * _curve(model, nodes * u.AA))
+    ratio = np.sum(weighted * transmission) / intrinsic
+    if not np.isfinite(ratio) or ratio <= 0:
+        raise ValueError("Reddened to intrinsic band flux ratio must be positive and finite")
+    return -2.5 * np.log10(ratio) * u.mag
 
 
 def mag_to_flux(mag, filt, mag_err=0):

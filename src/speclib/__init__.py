@@ -25,7 +25,8 @@ from .core import (
     SpectralGrid,
     BinnedSpectralGrid,
 )
-from .photometry import Filter, SED, SEDGrid, apply_filter, mag_to_flux
+from .photometry import Filter, SED, SEDGrid, apply_filter, band_extinction, mag_to_flux
+from .extinction import extinction_curve
 from .instruments import InstrumentProfile, get_profile, list_instrument_profiles
 from .utils import (
     download_file,
@@ -54,6 +55,8 @@ __all__ = [
     "SED",
     "SEDGrid",
     "apply_filter",
+    "band_extinction",
+    "extinction_curve",
     "mag_to_flux",
     "download_file",
     "download_kostogryz2026_spectra",
