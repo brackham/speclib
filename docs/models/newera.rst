@@ -145,15 +145,19 @@ Interpolation and caveats
 -------------------------
 
 For reduced grids, interpolation fixes ``alpha`` and is trilinear in
-Teff, log g, and metallicity when all corners exist. ``Spectrum.from_grid``
+Teff, log g, and metallicity when all corners exist. With
+``interpolate=True``, ``Spectrum.from_grid``
 loads the required native models on the regular backbone
 and raises ``ValueError`` if a corner is missing. Special temperatures remain
 available by exact lookup. Grid retrieval also requires all interpolation
-corners. To select the nearest available model, pass ``interpolate=False``.
+corners. The default selects the nearest available model instead, with a
+``UserWarning`` if it differs from the request.
+The main reduced archives lack 4600 K at [M/H] = +0.5 for log g = 4.0 and 4.5.
+The HSR inventory lists both models.
 The native one-decimal metallicity labels (including ``Z-0.0`` for solar)
 remain part of exact lookup and cache naming.
 
-Metallicities outside the supported interpolation range raise
+In interpolated requests, metallicities outside the supported range raise
 ``FileNotFoundError`` unless the one-decimal lookup selects an exact native
 model. In that case, metadata records the selected native metallicity.
 

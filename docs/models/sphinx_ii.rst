@@ -13,7 +13,7 @@ Iyer et al. (2026), select the following slice:
                      mixing_length=0.5, cloud_opacity=-29, co_ratio=0.5)
    spectrum = Spectrum.from_grid(2700, 5.0, mh=0.0, **atmosphere)
    grid = SpectralGrid([2700, 2800], [5.0, 5.0], mh_bds=[0, 0], **atmosphere)
-   interpolated = grid.get_spectrum(2750, 5.0, mh=0.0)
+   interpolated = grid.get_spectrum(2750, 5.0, mh=0.0, interpolate=True)
 
 The first request downloads one V3 archive. For the physical condensate
 treatment, use ``cloud_model="condensate", co_ratio=0.5`` and omit
@@ -72,7 +72,7 @@ mixing-length-1 archive contains 41 models at log opacity −32, all at
 ``Spectrum.from_grid``, ``SpectralGrid``, and ``BinnedSpectralGrid`` hold the
 atmosphere selection fixed. They interpolate only in temperature, gravity,
 and [M/H], and raise an error if a native corner is missing.
-``interpolate=False`` selects an available model using distances in grid-step
+By default they select an available model using distances in grid-step
 units. :class:`~speclib.SED` accepts the same selection through
 ``SED.from_grid``. See :doc:`../user_guide/photometry`.
 

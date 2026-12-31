@@ -388,18 +388,19 @@ def test_mps_atlas_alias_and_explicit_sets_remain_distinct(mps_atlas_cache):
 
 def test_mps_atlas_spectrum_interpolation_and_nearest(mps_atlas_cache):
     interpolated = Spectrum.from_grid(
-        3550.0, 3.25, 0.05, model_grid="mps-atlas-set1"
+        3550.0, 3.25, 0.05, model_grid="mps-atlas-set1", interpolate=True
     )
     lower = Spectrum.from_grid(
         3500.0, 3.0, 0.0, model_grid="mps-atlas-set1"
     )
-    nearest = Spectrum.from_grid(
-        3501.0,
-        3.01,
-        0.001,
-        model_grid="mps-atlas-set1",
-        interpolate=False,
-    )
+    with pytest.warns(UserWarning, match="No mps-atlas-set1 model available at Teff=3501.0"):
+        nearest = Spectrum.from_grid(
+            3501.0,
+            3.01,
+            0.001,
+            model_grid="mps-atlas-set1",
+            interpolate=False,
+        )
 
     np.testing.assert_allclose(interpolated.flux.value, 4.5 * lower.flux.value)
     np.testing.assert_allclose(nearest.flux.value, lower.flux.value)
@@ -435,11 +436,11 @@ def test_mps_atlas_interpolation_never_uses_other_set(monkeypatch, tmp_path):
     utils.set_library_root(tmp_path)
     try:
         set1 = Spectrum.from_grid(
-            3550.0, 3.25, 0.0, model_grid="mps-atlas-set1"
+            3550.0, 3.25, 0.0, model_grid="mps-atlas-set1", interpolate=True
         )
         with pytest.raises(ValueError, match="selected set lacks a required corner"):
             Spectrum.from_grid(
-                3550.0, 3.25, 0.0, model_grid="mps-atlas-set2"
+                3550.0, 3.25, 0.0, model_grid="mps-atlas-set2", interpolate=True
             )
     finally:
         utils.set_library_root(None)
@@ -476,7 +477,7 @@ def test_mps_atlas_interpolation_rejects_incompatible_wavelengths(
     try:
         with pytest.raises(ValueError, match="do not share a wavelength"):
             Spectrum.from_grid(
-                3550.0, 3.25, 0.05, model_grid="mps-atlas-set1"
+                3550.0, 3.25, 0.05, model_grid="mps-atlas-set1", interpolate=True
             )
     finally:
         utils.set_library_root(None)
@@ -492,12 +493,12 @@ def test_mps_atlas_spectral_and_binned_grids(mps_atlas_cache):
         model_grid="mps-atlas-set2",
     )
     expected = Spectrum.from_grid(
-        3550.0, 3.25, 0.05, model_grid="mps-atlas-set2"
+        3550.0, 3.25, 0.05, model_grid="mps-atlas-set2", interpolate=True
     )
     assert grid.model_grid == "mps-atlas-set2"
     assert grid.model_set == "set2"
     np.testing.assert_allclose(
-        grid.get_flux(3550.0, 3.25, 0.05).value,
+        grid.get_flux(3550.0, 3.25, 0.05, interpolate=True).value,
         expected.flux.value,
     )
 
@@ -510,7 +511,7 @@ def test_mps_atlas_spectral_and_binned_grids(mps_atlas_cache):
         model_grid="mps-atlas-set1",
     )
     assert binned.model_set == "set1"
-    assert binned.get_flux(3550.0, 3.25, 0.05).shape == (2,)
+    assert binned.get_flux(3550.0, 3.25, 0.05, interpolate=True).shape == (2,)
 
 
 def test_mps_atlas_cache_root_override_and_invalid_requests(

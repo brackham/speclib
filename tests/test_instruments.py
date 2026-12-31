@@ -190,7 +190,7 @@ def test_grid_matches_spectrum_without_mutation(profile, spectrum, sampling):
     if not sampling:
         assert result.wavelength.unit == grid.wavelength.unit
     np.testing.assert_allclose(result.data[0], expected.flux.value)
-    np.testing.assert_allclose(result.get_flux(3050, 4., 0.).value, 1.5 * expected.flux.value)
+    np.testing.assert_allclose(result.get_flux(3050, 4., 0., interpolate=True).value, 1.5 * expected.flux.value)
     result.fluxes[3000.][4.][0.][0] = 100 * FLUX_UNIT
     result.data[0, 0] = 123
     result.points[0, 0] = 1
@@ -243,7 +243,7 @@ def test_slitless_spectrum_and_grid_sampling(mode, sampling):
         steps = x[:-1] / (5 * profile.resolving_power_at(x[:-1] * u.um))
         np.testing.assert_allclose(np.diff(x), steps, rtol=1e-11, atol=0)
 
-    extracted = observed.get_spectrum(3050., 4., 0.)
+    extracted = observed.get_spectrum(3050., 4., 0., interpolate=True)
     np.testing.assert_allclose(extracted.flux.value, 1.5 * result.flux.value, rtol=1e-12, atol=0)
     np.testing.assert_allclose(extracted.valid_intervals, coverage, rtol=1e-14, atol=0)
 
@@ -293,11 +293,11 @@ def test_g395h_gaps_and_grid(nirspec_spectrum, monkeypatch):
     assert type(partial) is Spectrum
     np.testing.assert_allclose(partial.valid_intervals.to_value(u.um), [[4 - 1/18, 5 + 1/18]])
     np.testing.assert_array_equal(partial.meta['instrument_profile']['valid_intervals_um'], p.valid_intervals.value)
-    extracted = results.get_spectrum(3050., 4., feh=0.)
+    extracted = results.get_spectrum(3050., 4., feh=0., interpolate=True)
     assert type(extracted) is Spectrum
     np.testing.assert_array_equal(extracted.valid_intervals, results.valid_intervals)
     np.testing.assert_array_equal(extracted.spectral_axis, results.wavelength)
-    np.testing.assert_array_equal(extracted.flux, results.get_flux(3050., 4., feh=0.))
+    np.testing.assert_array_equal(extracted.flux, results.get_flux(3050., 4., feh=0., interpolate=True))
     assert extracted.meta['instrument_profile'] == results.meta['instrument_profile']
     assert not np.any((extracted.wavelength > 3.72*u.um) & (extracted.wavelength < 3.82*u.um))
     centers = np.r_[np.linspace(3.1, 3.5, 5), np.linspace(4.2, 4.8, 5)]*u.um

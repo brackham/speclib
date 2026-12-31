@@ -230,7 +230,7 @@ def test_sphinx_irregular_axis_uses_true_flanking_models(tmp_path):
             3000.0, 4.2, 0.5, model_grid="sphinx-i", co_ratio=0.9
         )
         interpolated = Spectrum.from_grid(
-            3000.0, 4.19, 0.5, model_grid="sphinx-i", co_ratio=0.9
+            3000.0, 4.19, 0.5, model_grid="sphinx-i", co_ratio=0.9, interpolate=True
         )
         grid = SpectralGrid(
             (3000.0, 3000.0),
@@ -246,7 +246,7 @@ def test_sphinx_irregular_axis_uses_true_flanking_models(tmp_path):
     expected = lower.flux + weight * (upper.flux - lower.flux)
     np.testing.assert_allclose(interpolated.flux.value, expected.value)
     np.testing.assert_allclose(
-        grid.get_flux(3000.0, 4.19, 0.5).value,
+        grid.get_flux(3000.0, 4.19, 0.5, interpolate=True).value,
         expected.value,
     )
 

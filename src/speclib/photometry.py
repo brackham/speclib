@@ -272,7 +272,8 @@ class SEDGrid(MetallicityGridMetadata):
                 fluxes[teff][logg] = {}
                 for metallicity in self.metallicities:
                     try:
-                        sed = SED.from_grid(teff, logg, metallicity, filters)
+                        # Load native models only; nearest selection belongs to retrieval.
+                        sed = SED.from_grid(teff, logg, metallicity, filters, interpolate=True)
                     except _UnavailableModel:
                         continue
 
@@ -290,11 +291,13 @@ class SEDGrid(MetallicityGridMetadata):
         # Save the bandwidth array
         self.bandwidth = sed.bandwidth
 
-    def get_flux(self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET):
+    def get_flux(self, teff, logg, metallicity=UNSET, interpolate=False, *, feh=UNSET):
         """Return independent band flux densities in filter order at the requested coordinates.
 
-        Supply native PHOENIX [Fe/H] as metallicity or feh. By default all
-        interpolation corners are required. Use interpolate=False for nearest.
+        Supply native PHOENIX [Fe/H] as metallicity or feh. By default the
+        nearest loaded model is used, and the grid's first substitution emits a
+        UserWarning naming the requested and returned parameters. Use
+        interpolate=True to interpolate; all corners are then required.
         """
         value = resolve_metallicity(metallicity, self.model_grid, feh=feh)
         return _retrieve_grid_flux(self, (teff, logg, value), interpolate)[1]

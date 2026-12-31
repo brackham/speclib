@@ -197,6 +197,24 @@ def _nearest_available_index(points, requested):
     return int(np.argmin(_grid_distances(points, requested)))
 
 
+def _warn_nearest_model(model_grid, requested, returned, stacklevel, note=""):
+    """Warn if nearest selection returned other coordinates, and report whether it did."""
+    # Plain comparisons keep exact retrieval cheap inside sampling loops.
+    if all(abs(a - b) <= 1e-8 for a, b in zip(requested, returned)):
+        return False
+    # Adding 0.0 prints the negative zero of the PHOENIX filenames as 0.0.
+    requested, returned = (
+        "Teff={}, logg={}, metallicity={}".format(*(float(value) + 0.0 for value in point))
+        for point in (requested, returned)
+    )
+    warnings.warn(
+        f"No {model_grid} model available at {requested}. "
+        f"Returning the nearest available model: {returned}.{note}",
+        UserWarning, stacklevel=stacklevel + 1,
+    )
+    return True
+
+
 def _select_grid_axis(bounds, grid_values, param_name):
     """Align bounds outward to native nodes and return the enclosed axis."""
     values = np.asarray(bounds, dtype=float)
@@ -240,7 +258,15 @@ def _retrieve_grid_flux(grid, query, interpolate):
     if not grid.points.size:
         raise ValueError(f"{grid.model_grid} grid contains no spectra")
     if not interpolate:
+        requested = query
         query = tuple(grid.points[_nearest_available_index(grid.points, query)])
+        # Samplers may retrieve millions of fluxes, so each grid warns only once.
+        # Python's own filter cannot do this: every message names other parameters.
+        if not getattr(grid, "_nearest_warned", False):
+            grid._nearest_warned = _warn_nearest_model(
+                grid.model_grid, requested, query, stacklevel=3,
+                note=" Further substitutions by this grid will not be reported.",
+            )
         teff, logg, metallicity = query
         flux = grid.fluxes[teff][logg][metallicity]
     else:
@@ -1674,7 +1700,7 @@ class Spectrum(SpecutilsSpectrum):
         wl_min=None,
         wl_max=None,
         model_grid="phoenix-aces",
-        interpolate=True,
+        interpolate=False,
         verbose=False,
         *,
         co_ratio=None,
@@ -1739,9 +1765,10 @@ class Spectrum(SpecutilsSpectrum):
             Print details for debugging.
 
         interpolate : bool, optional
-            Whether to interpolate between grid points. If `True` (default), the spectrum
-            will be trilinearly interpolated in (Teff, logg, native metallicity) space. If `False`,
-            the nearest available grid point will be used without interpolation.
+            Whether to interpolate between grid points. If `False` (default), the nearest
+            available grid point will be used without interpolation. A ``UserWarning``
+            names the requested and returned parameters when they differ. If `True`, the spectrum
+            will be trilinearly interpolated in (Teff, logg, native metallicity) space.
 
         Returns
         -------
@@ -1756,6 +1783,7 @@ class Spectrum(SpecutilsSpectrum):
         )
         if not np.all(np.isfinite([teff, logg, metallicity, alpha])):
             raise ValueError("Model coordinates must be finite")
+        requested_model = teff, logg, metallicity
         selected_metallicity = None
 
         # Define grid points. SPHINX is sparse, so derive the selected C/O slice
@@ -2100,6 +2128,9 @@ class Spectrum(SpecutilsSpectrum):
             source_library=model_grid, teff=float(teff), logg=float(logg),
             metallicity=float(metallicity if selected_metallicity is None else selected_metallicity),
         )
+        if not interpolate:
+            returned_model = tuple(spec.meta[key] for key in ("teff", "logg", "metallicity"))
+            _warn_nearest_model(model_grid, requested_model, returned_model, stacklevel=2)
         if model_grid in METALLICITY_TYPES:
             spec.meta["metallicity_type"] = METALLICITY_TYPES[model_grid]
         axes = selection.axes if selection is not None else grid_points
@@ -3553,7 +3584,7 @@ class SpectralGrid(MetallicityGridMetadata):
         return result
 
     def get_flux(
-        self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET
+        self, teff, logg, metallicity=UNSET, interpolate=False, *, feh=UNSET, mh=UNSET
     ):
         """
         Parameters
@@ -3573,9 +3604,11 @@ class SpectralGrid(MetallicityGridMetadata):
             ``ValueError``. Supply exactly one coordinate form.
 
         interpolate : bool, optional
-            Whether to interpolate between grid points. If `True` (default), the spectrum
-            will be trilinearly interpolated in (Teff, logg, native metallicity) space. If `False`,
-            the nearest available grid point will be used without interpolation.
+            Whether to interpolate between grid points. If `False` (default), the nearest
+            loaded grid point will be used without interpolation. The grid's first
+            substitution emits a ``UserWarning`` naming the requested and returned
+            parameters. If `True`, the spectrum will be trilinearly interpolated in
+            (Teff, logg, native metallicity) space.
 
         Returns
         -------
@@ -3589,7 +3622,7 @@ class SpectralGrid(MetallicityGridMetadata):
         return _retrieve_grid_flux(self, (teff, logg, metallicity), interpolate)[1]
 
     def get_spectrum(
-        self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET
+        self, teff, logg, metallicity=UNSET, interpolate=False, *, feh=UNSET, mh=UNSET
     ) -> Spectrum:
         """Return a complete spectrum using :meth:`get_flux` for interpolation.
 
@@ -3781,14 +3814,14 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
             raise ValueError(f"No native {self.model_grid} models within the requested bounds")
         self.fluxes = fluxes
 
-    def get_spectrum(self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET):
+    def get_spectrum(self, teff, logg, metallicity=UNSET, interpolate=False, *, feh=UNSET, mh=UNSET):
         """Deprecated quantity-returning alias for :meth:`get_flux` through 0.1.x."""
         warnings.warn("Use BinnedSpectralGrid.get_flux(); get_spectrum() is deprecated through 0.1.x.",
                       DeprecationWarning, stacklevel=2)
         return self.get_flux(teff, logg, metallicity, interpolate, feh=feh, mh=mh)
 
     def get_flux(
-        self, teff, logg, metallicity=UNSET, interpolate=True, *, feh=UNSET, mh=UNSET
+        self, teff, logg, metallicity=UNSET, interpolate=False, *, feh=UNSET, mh=UNSET
     ):
         """
         Parameters
@@ -3807,14 +3840,16 @@ class BinnedSpectralGrid(MetallicityGridMetadata):
             PHOENIX-ACES, ``mh`` for [M/H] grids. Supply only one form.
 
         interpolate : bool, optional
-            Whether to interpolate between grid points. If `True` (default), the spectrum
-            will be trilinearly interpolated in (Teff, logg, native metallicity) space. If `False`,
-            the nearest available grid point will be used without interpolation.
+            Whether to interpolate between grid points. If `False` (default), the nearest
+            loaded grid point will be used without interpolation. The grid's first
+            substitution emits a ``UserWarning`` naming the requested and returned
+            parameters. If `True`, the spectrum will be trilinearly interpolated in
+            (Teff, logg, native metallicity) space.
 
         Returns
         -------
         flux : `~astropy.units.Quantity`
-            The interpolated flux array.
+            The nearest or interpolated flux array.
         """
 
         metallicity = resolve_metallicity(
