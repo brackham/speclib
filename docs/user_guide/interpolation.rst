@@ -1,12 +1,22 @@
 Interpolation and boundaries
 ============================
 
-Retrieve the nearest model or an interpolated one from an existing grid:
+Compare a temperature between two PHOENIX-ACES models with its nearest
+native spectrum. The fixed gravity and metallicity reduce this example to
+interpolation along a single axis.
 
 .. code-block:: python
 
-   nearest = grid.get_spectrum(3050, 4.25, metallicity=0.0)
-   interpolated = grid.get_spectrum(3050, 4.25, metallicity=0.0, interpolate=True)
+   from speclib import SpectralGrid
+
+   grid = SpectralGrid((5700, 5800), (4.5, 4.5), (0, 0), model_grid="phoenix-aces")
+   nearest = grid.get_spectrum(5740, 4.5, metallicity=0.0)
+   interpolated = grid.get_spectrum(5740, 4.5, metallicity=0.0, interpolate=True)
+   print(nearest.meta["teff"], interpolated.meta["teff"])
+
+The first call returns the 5700 K model and warns that it differs from the
+request. The second combines 60% of the 5700 K flux and 40% of the
+5800 K flux.
 
 Interpolation is linear at each wavelength in the three axes
 :math:`T_\mathrm{eff}`, :math:`\log g`, and metallicity. It assumes that the
@@ -14,26 +24,20 @@ corner spectra share a wavelength axis. Both SPHINX libraries hold C/O fixed.
 SPHINX II also fixes cloud treatment, opacity, and mixing length. NewEra fixes
 alpha enhancement, and MPS-ATLAS fixes the selected model set.
 
-``metallicity`` always means the selected library's native coordinate:
-[Fe/H] for PHOENIX-ACES, [M/H] for NewEra, SPHINX, and MPS-ATLAS.
-Speclib does not convert between [Fe/H] and [M/H].
-
 Exact, nearest, and interpolated requests
 -----------------------------------------
 
-An exact available combination returns the stored model. For an off-grid
-request:
+An exact query returns the stored flux. Otherwise the default
+``interpolate=False`` returns the nearest available model, with a
+``UserWarning`` naming the requested and returned parameters.
+``interpolate=True`` requires every corner bracketing the query, up to
+eight spectra. A missing corner in a loaded grid raises ``ValueError``.
 
-* ``interpolate=False`` (the default) returns a nearest available combination
-  without interpolation. A ``UserWarning`` names the requested and returned
-  parameters when they differ;
-* ``interpolate=True`` uses trilinear interpolation when every necessary corner
-  exists.
-
-Nearest selection compares available models in units of the typical step on
-each parameter axis, within the chosen physical slice. Ties use the first
-minimum in model order. A missing interpolation corner raises an error.
-Reduced NewEra supports exact special models outside the regular backbone.
+For nearest selection, the grid takes the available row in
+``grid.points`` with the smallest Euclidean distance. Differences on each
+axis are divided by the median spacing of its distinct loaded coordinates.
+The first tied row wins. The distance accounts for grid spacing only.
+It does not measure spectral similarity.
 
 A library can lack a combination even when each value lies on its axes. For
 example, the reduced NewEra archives have no model at 4600 K, log g = 4.5, and
@@ -45,6 +49,7 @@ example, the reduced NewEra archives have no model at 4600 K, log g = 4.5, and
 .. code-block:: python
 
    import warnings
+   from speclib import Spectrum
 
    with warnings.catch_warnings():
        warnings.filterwarnings("error", message="No .* model available at")
@@ -64,16 +69,16 @@ than the grid spacing.
 Bounds and extrapolation
 ------------------------
 
-Spectral, binned and SED grids align finite, ordered constructor bounds outward to available axis values.
-Only portions beyond the global library range generate a warning; interior
-bounds expand to bracket the request. A
-retrieval outside the resulting ``teff_bds``, ``logg_bds``, or ``metallicity_bds``
-raises ``ValueError``. No grid retrieval extrapolates beyond loaded bounds.
+Spectral, binned and SED grids expand finite, ordered bounds outward
+to the bracketing axis values. Bounds beyond the axis limits are clipped
+with a ``UserWarning``. Queries outside the resulting ``teff_bds``, ``logg_bds`` or
+``metallicity_bds`` raise ``ValueError`` for both retrieval methods.
 
 ``Spectrum.from_grid`` does not run the constructor clipping step. MPS-ATLAS
 and SPHINX II reject values beyond the selected set or slice's indexed axes.
-By default, PHOENIX-ACES, NewEra, and SPHINX I select the nearest available
-model for a request beyond their axes and warn as above.
-Interpolated requests require bracketing coordinates. Reduced NewEra then
-rejects metallicities outside its interpolation range with
+By default, PHOENIX-ACES, NewEra and SPHINX I select the nearest available
+model for a request beyond their axes and warn as above. Interpolated
+requests require bracketing coordinates.
+:doc:`Reduced NewEra <../models/newera>` then rejects metallicities outside
+its interpolation range with
 ``FileNotFoundError``, except when an exact one-decimal native lookup succeeds.

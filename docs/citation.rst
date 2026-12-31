@@ -1,16 +1,16 @@
 Citation
 ========
 
-If ``speclib`` contributes to published work, cite both:
+If Speclib contributes to published work, cite both:
 
-#. the Zenodo record for the version used; and
+#. the Zenodo record for the version used and
 #. Rackham & de Wit (2024), *Toward Robust Corrections for Stellar
    Contamination in JWST Exoplanet Transmission Spectra*,
    `doi:10.3847/1538-3881/ad5833
    <https://doi.org/10.3847/1538-3881/ad5833>`_.
 
 The `concept DOI <https://doi.org/10.5281/zenodo.7868049>`_ in
-``CITATION.cff`` identifies speclib across releases. Open the archive's
+``CITATION.cff`` identifies Speclib across releases. Open the archive's
 version list and select the tag matching ``speclib.__version__``. For example,
 `v0.1.0b16 <https://doi.org/10.5281/zenodo.24949647>`_ has version DOI
 ``10.5281/zenodo.24949647``.
@@ -46,13 +46,13 @@ Also cite the data product underlying your result:
   When using supplemental HSR models, also cite the
   `additional-model record 17936 <https://doi.org/10.25592/uhhfdm.17936>`_.
 
-See :doc:`models/index` for the exact product that each selector loads. The
-repository's contribution-credit policy is available on :doc:`contributing`.
+See :doc:`models/index` for each selector's product and
+:ref:`legacy-libraries` for DRIFT-PHOENIX and NextGen references.
 
 Data licenses and attribution
 -----------------------------
 
-The MIT license covers speclib's software. Models are downloaded into the
+The MIT license covers Speclib's software. Models are downloaded into the
 library cache from the archives cited above. The SPHINX I and II records and
 both NewEra records specify CC BY 4.0. The three Edmond records for MPS-ATLAS,
 Smitha and Kostogryz specify CC0 1.0. Cite the authors and version of each
@@ -61,9 +61,14 @@ FITS library could not be verified; consult the
 `Göttingen archive <https://phoenix.astro.physik.uni-goettingen.de/>`_
 before redistributing cached spectra.
 
-Instrument tables ship with the software. Their source records, conversion
-methods, and acknowledgments are described in :doc:`user_guide/instrument_provenance`
-and in ``speclib/data/instruments/NOTICE.md`` in the installed package.
+Instrument profiles
+-------------------
+
+Report the mode and configuration, then cite the resolving-power and
+coverage sources listed in the :doc:`instrument reference
+<user_guide/instrument_provenance>`. The profile's ``provenance`` gives
+the calibration identifiers and checksums. The installed package includes
+attributions in ``speclib/data/instruments/NOTICE.md``.
 
 Filter profiles
 ---------------

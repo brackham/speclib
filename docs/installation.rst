@@ -1,95 +1,53 @@
 Installation
 ============
 
-Use Python 3.11, 3.12, or 3.13 in a dedicated environment:
+Speclib supports Python 3.11 through 3.13. You can install it with
+``pip`` and start working with your own spectra right away. Speclib can
+also download stellar model spectra automatically as you need them.
 
-.. code-block:: console
+Installing from GitHub
+----------------------
 
-   python -m venv .venv
-   source .venv/bin/activate
+Speclib isn’t available on PyPI yet, so we’ll install the latest
+development version directly from GitHub. You’ll need Git for this,
+and ``pip`` will take care of the Python dependencies.
 
-On Windows PowerShell, activate it with ``.venv\Scripts\Activate.ps1``.
-Install the current development version from GitHub:
+In a terminal, activate the Python environment you’d like to use and
+run the following command.
 
-.. code-block:: console
+.. code-block:: bash
 
    python -m pip install git+https://github.com/brackham/speclib.git@main
 
-After the first PyPI release, install with ``python -m pip install astrospeclib``.
-For a reproducible installation, pin the published version with
-``astrospeclib==<version>``. In either case, check your installation with:
+Installing from a local copy
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: console
+If you’d like to explore or modify the source code, you can install
+Speclib from a local copy of the repository instead.
 
-   python -c "import speclib; print(speclib.__version__)"
+.. code-block:: bash
 
-Use the Read the Docs version selector to open the documentation for your
-release tag. The ``latest`` documentation follows development on ``main``.
+   git clone https://github.com/brackham/speclib.git
+   cd speclib
+   python -m pip install -e .
 
-To update a development installation at the same package version, rerun the
-GitHub install command with ``--force-reinstall``. For a local checkout, run ``python -m pip install .`` from the repository root
-(or ``python -m pip install -e .`` for an editable installation).
-See :doc:`contributing` for development with Poetry. To run the tutorials
-locally, also install Matplotlib and Jupyter with
-``python -m pip install matplotlib notebook``.
+The ``-e`` option makes this an *editable* installation. Python imports
+Speclib directly from your local copy, so you can try out changes in
+a new Python session without reinstalling the package.
 
-Migrating a GitHub beta
------------------------
+Checking your installation
+--------------------------
 
-GitHub releases through v0.1.0b16 installed distribution metadata named
-``speclib``. Pip treats ``astrospeclib`` as a separate installation even
-though both provide the same Python files. The simplest migration is to
-create a fresh environment and install the new distribution there. Your
-existing model and filter caches can be reused directly.
-
-To reuse a dedicated beta environment, inspect ``python -m pip show speclib astrospeclib``.
-Remove both distributions if present, then reinstall from the desired source:
-
-.. code-block:: console
-
-   python -m pip uninstall speclib astrospeclib
-   python -m pip install git+https://github.com/brackham/speclib.git@main
-   python -m pip check
-   python -c "import speclib; from importlib.metadata import version; assert speclib.__version__ == version('astrospeclib')"
-
-For a Poetry checkout, run ``poetry run python -m pip uninstall speclib astrospeclib``
-in the project environment, followed by ``poetry install``. Restart any running
-notebook kernels. Update dependency lists and lock files that referenced the
-GitHub beta under its old distribution name.
-
-The unrelated `PyPI speclib project <https://pypi.org/project/speclib/>`_
-also installs an importable package called ``speclib``. Keep that project in
-a separate environment. If both were installed together, uninstalling either
-one can remove files used by the other.
-
-Spectral libraries and filter snapshots
----------------------------------------
-
-Constructing a :class:`~speclib.Spectrum` in memory needs no network access.
-Loading a library model may fetch data from its upstream archive. By default,
-downloaded files live under ``~/.speclib/libraries``. To keep large model data
-on another volume, set the environment variable before importing ``speclib``:
-
-.. code-block:: console
-
-   export SPECLIB_LIBRARY_PATH=/data/stellar-models
-
-For the current Python process, the equivalent configuration is:
+You’ll see Speclib listed as ``astrospeclib`` in the output from ``pip``.
+In Python, you import it as ``speclib``. To check that the installation
+worked, try asking Speclib for its version in a Python session or a
+Jupyter notebook.
 
 .. code-block:: python
 
-   from speclib.utils import set_library_root
+   import speclib
+   print(speclib.__version__)
 
-   set_library_root("/data/stellar-models")
-
-Calling ``set_library_root(None)`` restores selection from the environment
-variable or default path. The selected path is returned by
-:func:`speclib.utils.get_library_root`.
-
-Downloads range from small individual files to archives of several gigabytes.
-The :doc:`model-library reference <models/index>` lists download sizes, cache
-behavior, and prefetch helpers for each library.
-
-Photometric filters use Astroquery to download an SVO profile and calibration
-on first use. Validated snapshots live under ``filters/svo/`` in the same library
-root. See :doc:`user_guide/photometry` for offline reuse and refresh.
+If you see a version number, you’re ready for the :doc:`quickstart`.
+We’ll load a PHOENIX model spectrum of a Sun-like star and find the
+wavelength where the Hα absorption line is deepest.

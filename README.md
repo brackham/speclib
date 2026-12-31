@@ -1,4 +1,4 @@
-# speclib
+# Speclib
 
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.7868049-blue)](https://doi.org/10.5281/zenodo.7868049)
 [![Documentation Status](https://app.readthedocs.org/projects/speclib/badge/?version=latest)](https://speclib.readthedocs.io/en/latest/)
@@ -7,11 +7,11 @@
 
 **Tools for working with stellar spectral libraries.**
 
-`speclib` is a Python package for accessing and working with stellar spectral libraries. It provides a consistent interface to stellar atmosphere models, along with tools for spectral interpolation, resolution matching, and synthetic photometry.
+Speclib is a Python package for accessing and working with stellar spectral libraries. It provides a consistent interface to stellar atmosphere models, along with tools for spectral interpolation, resolution matching, and synthetic photometry.
 
 ## Installation
 
-`speclib` supports Python 3.11–3.13.
+Speclib supports Python 3.11–3.13.
 
 The PyPI distribution name is `astrospeclib`. After the first PyPI release, install it with `python -m pip install astrospeclib` and use `import speclib`. The unrelated PyPI project named `speclib` uses the same import name and needs a separate environment.
 
@@ -27,7 +27,7 @@ Or install the latest development version from `main`:
 python -m pip install git+https://github.com/brackham/speclib.git@main
 ```
 
-When moving from a GitHub beta to the renamed distribution, use a fresh environment or remove the old beta before installation. See the [installation guide](https://speclib.readthedocs.io/en/latest/installation.html) for migration and cache reuse.
+When moving from a GitHub beta to the renamed distribution, use a fresh environment or remove the old beta before [installing Speclib](https://speclib.readthedocs.io/en/latest/installation.html). You can [reuse your cached models](https://speclib.readthedocs.io/en/latest/user_guide/model_libraries.html#library-cache) in the new environment.
 
 ## Documentation
 
@@ -35,7 +35,7 @@ Documentation, tutorials, model library descriptions, and the API reference are 
 
 ## Citation
 
-If you use `speclib` in published work, please cite both:
+If you use Speclib in published work, please cite both:
 
 1. The [Zenodo software archive](https://doi.org/10.5281/zenodo.7868049), preferably the DOI for the specific version used.
 2. Rackham & de Wit (2024), [AJ, 168, 82](https://doi.org/10.3847/1538-3881/ad5833).
@@ -44,4 +44,4 @@ Please also cite the underlying stellar model libraries used in your analysis. S
 
 ## License
 
-`speclib` code is distributed under the [MIT License](LICENSE). Downloaded model grids and filter profiles retain their upstream terms. Bundled instrument tables carry [calibration attributions](src/speclib/data/instruments/NOTICE.md).
+Speclib code is distributed under the [MIT License](LICENSE). Downloaded model grids and filter profiles retain their upstream terms. Bundled instrument tables carry [calibration attributions](src/speclib/data/instruments/NOTICE.md).

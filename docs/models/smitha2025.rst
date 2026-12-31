@@ -4,7 +4,7 @@ Smitha et al. (2025) surface components
 Product and scientific scope
 ----------------------------
 
-``speclib`` supports the disk-integrated stellar surface-component spectra
+Speclib supports the disk-integrated stellar surface-component spectra
 from `Smitha et al. (2025) <https://doi.org/10.3847/2041-8213/ad9aaa>`_,
 distributed in the `Edmond data release
 <https://doi.org/10.17617/3.HS2EE6>`_. The authors simulated starspots on
@@ -75,12 +75,12 @@ the released files have coarser, variable sampling and lack a calibrated
 Gaussian line-spread function.
 
 Use the actual wavelength array when resampling or degrading a spectrum.
-Because ``speclib`` validates the input sampling before convolution,
+Because Speclib validates the input sampling before convolution,
 :meth:`~speclib.Spectrum.set_spectral_resolving_power` may reject requests
 that are under-sampled by this released grid.
 
 The release and paper do not identify the wavelength coordinate as air or
-vacuum. ``speclib`` therefore retains the released values without an
+vacuum. Speclib therefore retains the released values without an
 air/vacuum conversion and records this limitation in the spectrum metadata.
 
 The text-file header describes the data as disk-integrated flux in
@@ -88,7 +88,7 @@ The text-file header describes the data as disk-integrated flux in
 angle-integrated flux. Integrating every quiet, penumbral, and umbral spectrum
 in the three released files over wavelength reproduces
 :math:`\sigma T_\mathrm{eff}^4` for the published temperatures to within
-0.25%. ``speclib`` consequently interprets the columns as emergent surface
+0.25%. Speclib consequently interprets the columns as emergent surface
 :math:`F_\lambda` in ``erg / (s cm2 nm)`` after disk-angle integration. No
 distance, radius, solid-angle, or contrast normalization is applied. The only
 conversion is from per nm to the package convention
@@ -101,19 +101,20 @@ Retrieve an exact product with :meth:`speclib.Spectrum.from_smitha2025`:
 
 .. code-block:: python
 
+   import astropy.units as u
    from speclib import Spectrum
 
    quiet = Spectrum.from_smitha2025("K0V", component="quiet")
    spot = Spectrum.from_smitha2025("K0V", component="spot")
-   penumbra = Spectrum.from_smitha2025("K0V", component="penumbra")
-   umbra = Spectrum.from_smitha2025("K0V", component="umbra")
+   centers = [550, 1600] * u.nm
+   widths = [100, 200] * u.nm
+   contrast = spot.bin(centers, widths).flux / quiet.bin(centers, widths).flux
+   print(contrast)
 
-Here ``stellar_type`` and ``component`` are discrete selectors; no
-interpolation is performed.
-
-The returned objects are ordinary :class:`~speclib.Spectrum` instances, so
-they can be resampled, binned, convolved to lower resolution, or used for
-synthetic photometry. This provenance is user-accessible through ``spec.meta``.
+The spot emits about 42% of the quiet flux in the optical bin and
+76% in the near-infrared bin. These ratios compare mean surface flux
+densities in rectangular bands.
+Inspect ``spot.meta`` for the source and simulation parameters.
 Important keys include ``source_library``, ``stellar_type``,
 ``surface_component``, ``component_teff``, ``logg``, ``paper_doi``,
 ``data_doi``, ``dataset_version``, ``source_filename``, ``source_md5``,
@@ -122,18 +123,10 @@ Important keys include ``source_library``, ``stellar_type``,
 ``wavelength_convention``. Resampling and spectral-resolution operations
 return independent copies of this metadata.
 
-The first request downloads the selected stellar type automatically. To
-prefetch one or all source files, use:
+The first request downloads one text file with all four components for
+the selected stellar type. Use :func:`~speclib.download_smitha2025_spectra`
+without arguments to prefetch all three files.
 
-.. code-block:: python
-
-   from speclib import download_smitha2025_spectra
-
-   download_smitha2025_spectra("K0V")
-   download_smitha2025_spectra()  # all three stellar types
-
-Edmond v1.0 supplies three small spectral text files, one per stellar type,
-each containing all four components.
 Files are cached under ``<library root>/smitha2025``. Downloads and cached
 files are checked against the v1.0 filename, size, and
 published MD5. ``overwrite=True`` refreshes the selected file, or all three
@@ -145,4 +138,4 @@ Citation
 For results using these spectra, cite `Smitha et al. (2025)
 <https://doi.org/10.3847/2041-8213/ad9aaa>`_ and the `Edmond v1.0 data release
 <https://doi.org/10.17617/3.HS2EE6>`_, in addition to the guidance on
-:doc:`../citation` for citing ``speclib`` itself.
+:doc:`../citation` for citing Speclib itself.

@@ -16,14 +16,14 @@ native resolution is :math:`R=500{,}000` in the optical and near-infrared,
 
 The high-resolution FITS flux arrays contain stellar surface
 :math:`F_\lambda` in ``erg / (s cm2 cm)`` and share a separately downloaded
-wavelength array. ``speclib`` converts them to
+wavelength array. Speclib converts them to
 ``erg / (s cm2 Å)`` and Å. It does not apply radius/distance
 dilution.
 
-Parameter axes exposed by speclib
+Parameter axes exposed by Speclib
 ---------------------------------
 
-The current selector declares:
+The selector uses the following axes.
 
 * :math:`T_\mathrm{eff}` = 2300--7000 K in 100 K steps and 7200--12000 K in
   200 K steps;
@@ -49,12 +49,9 @@ Access and cache behavior
 The wavelength file and requested spectrum are fetched from the Göttingen
 PHOENIX server when absent and cached under ``<library root>/phoenix``.
 Interpolated requests may fetch as many as eight corner spectra.
-``metallicity`` is native [Fe/H]; ``feh`` remains a warning-free native alias.
-Returned spectra record ``meta["metallicity"]`` and
-``meta["metallicity_type"] = "feh"``. No abundance conversion is performed.
-:func:`~speclib.download_phoenix_grid` loops over every combination declared
-above and skips files that cannot be retrieved. For individual models,
-``Spectrum.from_grid`` downloads files as needed.
+Use :func:`~speclib.download_phoenix_grid` only for a bulk download of
+flux files. Load a spectrum while online to cache the shared wavelength
+file as well.
 
 The filename convention is
 ``lteTTTTT-G.G±Z.Z.PHOENIX-ACES-AGSS-COND-2011-HiRes.fits``; solar metallicity
@@ -63,12 +60,11 @@ uses ``-0.0`` in upstream filenames.
 Scientific cautions
 -------------------
 
-Interpolation in ``speclib`` is linear in flux across Teff, log g, and [Fe/H];
+Interpolation in Speclib is linear in flux across Teff, log g, and [Fe/H];
 it is distinct from any upstream spectra that the PHOENIX authors themselves
 interpolated during grid production. Missing corner files can prevent a
-``speclib`` interpolation. Choose broadening much wider than the intrinsic
+Speclib interpolation. Choose broadening much wider than the intrinsic
 source lines: the resolution methods assume negligible input widths and
 apply no deconvolution.
 
-For publication, cite Husser et al. (2013) as the underlying library in
-addition to :doc:`../citation`.
+For publication, cite Husser et al. (2013) along with the :doc:`software citation <../citation>`.

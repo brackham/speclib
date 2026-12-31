@@ -79,14 +79,14 @@ units. :class:`~speclib.SED` accepts the same selection through
 Wavelength, flux, and resolution
 --------------------------------
 
-The 1,406 native wavelengths descend from 99.01537 to 0.1000553 μm. Speclib
+The 1,406 native wavelengths descend from 99.01537 to 0.1000553 µm. Speclib
 returns them in increasing order in Å and converts surface flux density from
 W/m²/m to erg/s/cm²/Å. The release does not identify air or vacuum wavelengths,
 so the numerical coordinate receives only a unit conversion.
 
 Iyer et al. give a nominal native resolving power of approximately 250.
 The midpoint wavelength divided by the adjacent sample spacing is about 250
-below 20 μm and about 50 at longer wavelengths. The release provides no
+below 20 µm and about 50 at longer wavelengths. The release provides no
 calibrated line-spread function. Instrument matching uses the nominal 250
 limit and checks input sampling independently. Gaussian broadening assumes
 negligible intrinsic widths. Choose a substantially coarser target and
@@ -98,7 +98,7 @@ Cache and citation
 
 :func:`~speclib.download_sphinx_ii_grid` prefetches the selected archive
 (26.6 MB for condensates, 93.3 MB or 211.1 MB for gray clouds at mixing
-length 1 or 0.5). Under ``<library root>/sphinx-ii/v3/``, speclib retains
+length 1 or 0.5). Under ``<library root>/sphinx-ii/v3/``, Speclib retains
 the checksum-verified 7z and a random-access cache of its spectra.
 Downloads display progress, allow up to 180 seconds of read inactivity,
 and retry up to twice after a failed transfer or checksum mismatch.

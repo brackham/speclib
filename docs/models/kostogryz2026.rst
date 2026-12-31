@@ -7,31 +7,22 @@ intensities :math:`I_\lambda(\mu)` from `Kostogryz et al. (2026)
 from 3D radiative-MHD MURaM simulations. These spectra retain the viewing
 direction; :doc:`mps_atlas` provides the 1D disk-integrated flux library.
 
-``metallicity`` selects native [M/H]. Returned grids and spectra record
-``meta["metallicity"]`` and ``meta["metallicity_type"] = "mh"``;
-Speclib does not convert between [Fe/H] and [M/H].
-
-Loading a model
----------------
-
-Load all native disk positions for one stellar model and magnetic state:
+Loading one disk position
+-------------------------
 
 .. code-block:: python
 
-   from speclib import SpecificIntensityGrid
+   from speclib import SpecificIntensitySpectrum
 
-   grid = SpecificIntensityGrid.from_library(
-       "kostogryz2026",
-       model="G2",
-       metallicity=0.0,
-       magnetic_state="ssd",
+   center = SpecificIntensitySpectrum.from_library(
+       "kostogryz2026", model="G2", metallicity=0.0, magnetic_state="ssd", mu=1.0
    )
+   print(center.intensity.unit, center.meta["teff_spectrum"])
 
-   print(grid.mu)
-   spec = grid.at_mu(0.5)
-
-``grid.mu`` contains the ten native values from 0.1 to 1.0 in steps of 0.1,
-where :math:`\mu=\cos\theta`. ``grid.at_mu`` selects an exact native value.
+The ten native positions run from :math:`\mu=0.1` to 1 in steps of 0.1.
+Use a :doc:`specific-intensity grid <../user_guide/specific_intensities>`
+to compare them. Spectra and grids record the native [M/H] in
+``meta["metallicity"]`` and ``"mh"`` in ``meta["metallicity_type"]``.
 
 Available models
 ----------------
@@ -85,9 +76,10 @@ effective temperature derived directly from the MURaM simulation. The returned
 metadata use [M/H] = +0.5 for the metal-rich G2 model and
 :math:`\log g=4.4` for K0, following the paper's model definitions.
 
-Models are downloaded automatically when first requested and cached under the
-normal ``speclib`` library location. See :doc:`../installation` to change the
-cache location or prefetch data.
+The first request caches one file with all five magnetic states under
+``<library root>/kostogryz2026``. Use
+:func:`~speclib.download_kostogryz2026_spectra` to prefetch a particular
+model and metallicity or all nine files.
 
 Citation
 --------

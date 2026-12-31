@@ -1,7 +1,7 @@
-# Contributing to speclib
+# Contributing to Speclib
 
 Bug reports, ideas, documentation improvements, and code contributions are welcome.
-Use [GitHub Issues](https://github.com/brackham/speclib/issues/new/choose) to report a bug or request a feature. For bugs, include a small example, the error message, and your Python and `speclib` versions. Please discuss substantial features or API changes in an issue before starting work.
+Use [GitHub Issues](https://github.com/brackham/speclib/issues/new/choose) to report a bug or request a feature. For bugs, include a small example, the error message, and your Python and Speclib versions. Please discuss substantial features or API changes in an issue before starting work.
 
 ## Development environment
 
@@ -40,11 +40,22 @@ reference calculations, and accuracy limits for the longer diagnostics.
 Build the documentation with warnings treated as errors:
 
 ```bash
-poetry run sphinx-build -b html -W --keep-going docs docs/_build/html
+poetry run sphinx-build -E -b html -W --keep-going \
+    -D nb_execution_mode=force docs docs/_build/html
 poetry run sphinx-build -b linkcheck docs docs/_build/linkcheck
 ```
 
 Open `docs/_build/html/index.html` to review the result. The HTML build executes the five offline tutorials. Link checking needs network access; mention unavailable external sites in your pull request.
+
+## Adding an instrument profile
+
+Start with the observing configuration and its wavelength coverage. A
+profile needs a resolving-power curve or a documented prescription for
+the spectral width, including enough wavelength range for convolution.
+Explain how the reference width relates to the adopted Gaussian FWHM.
+The [instrument conversion guide](https://github.com/brackham/speclib/blob/main/scripts/instruments/README.md)
+describes the source records, checksums, conversion scripts and tests
+that make the tables reproducible.
 
 ## Pull requests
 
@@ -54,10 +65,11 @@ Keep each pull request focused on one change. Explain the problem, describe the 
 
 Contributions are acknowledged through GitHub history, release notes, or citation metadata. The maintainer determines release authorship in `CITATION.cff` and Zenodo from the scientific, intellectual, and maintenance contributions to that release.
 
-## Releasing speclib
+## Releasing Speclib
 
-The PyPI distribution is `astrospeclib`. Keep `speclib` for Python imports,
-GitHub, Read the Docs, citations, environment variables, and library caches.
+Write Speclib in prose. Use `astrospeclib` for the PyPI distribution and
+`speclib` for Python imports, GitHub and Read the Docs identifiers, and cache
+paths. Preserve existing citation metadata and `SPECLIB_*` environment variables.
 GitHub betas through v0.1.0b16 used the old distribution name. See the
 [installation guide](https://speclib.readthedocs.io/en/latest/installation.html)
 when reusing a beta environment. If you ran tox before migrating, use
